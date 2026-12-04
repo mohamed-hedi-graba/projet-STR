@@ -148,6 +148,8 @@ def run_experiment(dataset_path, repetitions=3000):
     train, validation, test = split_dataset(features, target)
     x_valid, y_valid = validation
     x_test, y_test = test
+    majority_class = int(np.bincount(train[1]).argmax())
+    majority_probabilities = np.full(y_test.shape, majority_class, dtype=float)
 
     with threadpool_limits(limits=1):
         models = fit_candidates(*train)
@@ -169,6 +171,10 @@ def run_experiment(dataset_path, repetitions=3000):
         "split_rows": dict(zip(("train", "validation", "test"), map(len, (train[1], y_valid, y_test)))),
         "selected_model": selected,
         "validation_brier": validation_brier,
+        "majority_baseline": {
+            "predicted_class": majority_class,
+            "test_metrics": classification_metrics(y_test, majority_probabilities),
+        },
         "test_metrics": {
             name: classification_metrics(y_test, scores) for name, scores in test_probabilities.items()
         },
