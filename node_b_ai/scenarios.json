@@ -1,0 +1,46 @@
+[
+  {
+    "case": "TU701-reference",
+    "payload": {
+      "flight_id": "TU701",
+      "delay_min": 20,
+      "connecting_passengers": 35,
+      "remaining_min": 35,
+      "gate_distance_m": 450,
+      "security_wait_min": 12
+    }
+  },
+  {
+    "case": "TU702",
+    "payload": {
+      "flight_id": "TU702",
+      "delay_min": 8,
+      "connecting_passengers": 24,
+      "remaining_min": 50,
+      "gate_distance_m": 600,
+      "security_wait_min": 15
+    }
+  },
+  {
+    "case": "TU703",
+    "payload": {
+      "flight_id": "TU703",
+      "delay_min": 15,
+      "connecting_passengers": 28,
+      "remaining_min": 40,
+      "gate_distance_m": 450,
+      "security_wait_min": 13.5
+    }
+  },
+  {
+    "case": "TU701-surcharge",
+    "payload": {
+      "flight_id": "TU701",
+      "delay_min": 25,
+      "connecting_passengers": 35,
+      "remaining_min": 30,
+      "gate_distance_m": 450,
+      "security_wait_min": 15
+    }
+  }
+]
