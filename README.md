@@ -7,7 +7,7 @@ Prédiction du risque de correspondance manquée, du générateur de données au
 | Générateur et données simulées | [`generate_data.py`](node_b_ai/generate_data.py), [`dataset.csv`](node_b_ai/dataset.csv) |
 | Entraînement et modèle prêt à servir | [`entrainement.ipynb`](node_b_ai/entrainement.ipynb), [`train.py`](node_b_ai/train.py), [`model.joblib`](node_b_ai/model.joblib) |
 | Nœud B et scénario rejouable | [`server.py`](node_b_ai/server.py), [`demo.py`](node_b_ai/demo.py), [`scenarios.json`](node_b_ai/scenarios.json) |
-| Mesures expérimentales | [`results.json`](experiments/node_b_ai/results.json), [`demo.json`](experiments/node_b_ai/demo.json) |
+| Mesures expérimentales | [Modèles et inférence](experiments/node_b_ai/results.json), [A↔B](experiments/node_b_ai/demo.json), [T3 C↔B](experiments/node_b_ai/t3_rpc.json), [livraison A→B→C](experiments/node_b_ai/risk_delivery.json) |
 | Contribution au compte rendu | [`PDF`](docs/rapport-personne-1.pdf), [`Markdown`](docs/rapport-personne-1.md) |
 
 ## Installation et lancement
@@ -42,8 +42,8 @@ Ces commandes régénèrent le CSV, le modèle et `results.json`. Le générateu
 
 - Adresse par défaut : `127.0.0.1:9102` ; configurable avec `--host` et `--port`.
 - Flux TCP d'objets JSON UTF-8 terminés par `\n` (8 192 octets par ligne, fin de ligne comprise). Une connexion peut porter plusieurs requêtes/réponses ; délai d'inactivité de 10 secondes en lecture.
-- Identifiant `id` fourni par A : chaîne non vide, unique **par événement**. B le reprend dans la réponse. `origin` est une chaîne non vide (`A` côté demande, `B` côté réponse) ; `timestamp_ns` est le temps monotone local de l'émetteur, entier de 0 à 2⁶³−1. Les horodatages de machines distinctes ne se soustraient pas pour calculer une latence.
-- À chaque changement significatif (retard, porte, file), A transmet un instantané à jour de type `FLIGHT_DELAY` avec un nouvel identifiant. A calcule la distance entre portes et convertit la file en attente estimée. `remaining_min` = départ prévu du prochain vol − arrivée estimée du premier vol ; il peut être négatif.
+- Identifiant `id` de la demande : chaîne non vide, unique **par événement**. B le reprend dans la réponse. `origin` est une chaîne non vide (`A` ou `C` selon l'émetteur de la demande, `B` côté réponse) ; `timestamp_ns` est le temps monotone local de l'émetteur, entier de 0 à 2⁶³−1. Les horodatages de machines distinctes ne se soustraient pas pour calculer une latence.
+- À chaque changement significatif (retard, porte, file), A prépare un instantané à jour de type `FLIGHT_DELAY` avec un nouvel identifiant. A calcule la distance entre portes et convertit la file en attente estimée. `remaining_min` = départ prévu du prochain vol − arrivée estimée du premier vol ; il peut être négatif.
 
 **Requête A → B — une seule ligne :**
 
@@ -59,12 +59,30 @@ Ces commandes régénèrent le CSV, le modèle et `results.json`. Le générateu
 
 `risk` est dans [0, 1]. Les niveaux sont `NORMAL` pour p < 0,40 ; `ELEVATED` pour 0,40 ≤ p < 0,75 ; `CRITICAL` pour p ≥ 0,75. `estimated_delay_min` reprend le retard estimé par A. `inference_ns` mesure la prédiction unitaire sur B, hors réseau, parsing et attente en file.
 
-En mode par défaut, B répond au client sur la même connexion. Pour transmettre **également** chaque `RISK_RESULT` directement à C :
+### Appel de T3 sur C : C→B→C
+
+En mode requête/réponse (serveur lancé sans `--scheduler`), C envoie l'instantané à B avec `origin: C` et attend `RISK_RESULT` sur la même connexion. Pour mesurer localement cet aller-retour avec C simulé :
+
+```bash
+python -m node_b_ai.demo --origin C --repeat 100
+```
+
+### Mode distribué de l'énoncé : A→B→C
+
+A envoie l'instantané à B. B transmet `RISK_RESULT` directement au port d'écoute de C, puis répond à A sur la connexion d'origine. Pour rejouer ce trajet en local, lancer B avec :
 
 ```bash
 python -m node_b_ai.server --scheduler 127.0.0.1 9103
 ```
 
-C écoute sur le port donné et reçoit une ligne suivie d'une fermeture de connexion par résultat, sans accusé de réception applicatif. En mode direct, A utilise la réponse pour son suivi mais ne la relaie pas à C. Une erreur TCP à l'envoi vers C renvoie `ERROR` / `SCHEDULER_UNAVAILABLE` à A. C peut dédupliquer une réémission par `id`.
+Puis, dans un second terminal, lancer la démo qui simule A et la réception sur C :
+
+```bash
+python -m node_b_ai.demo --receive-risk-on 9103 --repeat 100
+```
+
+C reçoit une ligne par connexion, sans accusé de réception applicatif. A utilise sa copie pour le suivi sans la relayer et C ne rappelle pas B pour ce même événement. Une erreur TCP à l'envoi vers C renvoie `ERROR` / `SCHEDULER_UNAVAILABLE` à A. C peut dédupliquer une réémission par `id`. Le classement proposé pour M6 est détaillé à la [section 6.2 du compte rendu](docs/rapport-personne-1.md#62-résultats-des-scénarios-et-interface-avec-c).
+
+### Erreurs de protocole
 
 Une requête invalide renvoie `ERROR` / `INVALID_REQUEST` ; la connexion reste ouverte. Une trame incomplète ou trop longue renvoie `ERROR` / `BAD_FRAME`, puis B ferme la connexion. `payload` contient `code` et `message` ; `id` vaut `null` lorsqu'il n'a pas pu être lu.

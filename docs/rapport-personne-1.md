@@ -1,6 +1,5 @@
 # AI Smart Airport
 
-**Contribution au rapport technique — Personne 1 : données, modèle IA et nœud B**<br>
 Projet Systèmes Temps Réel · INSAT · Université de Carthage
 
 ## 2. Données et modèle IA (M2)
@@ -21,7 +20,7 @@ TU701 devait arriver à 10 h 20 et arrive désormais à 10 h 40. La correspondan
 
 ### 2.2 Génération des situations simulées
 
-Le générateur produit **12 000** observations avec la graine 701 ; **31,02 %** sont étiquetées comme manquées. Il tire un intervalle prévu entre les vols de 40 à 120 minutes puis soustrait le retard pour obtenir le temps restant, éventuellement négatif. Les retards sont issus d'un mélange de vols sans retard et de durées tirées d'une loi Gamma, plafonnées à 90 minutes. Les groupes, tirés d'une loi triangulaire, ont de 1 à 149 personnes. Les distances vont de 75 à 1 200 mètres et les attentes de sécurité, tirées d'une loi Gamma, de 0 à 60 minutes.
+Le générateur produit **12 000** observations avec la graine 701 ; **31,02 %** sont étiquetées comme manquées. Il tire un intervalle prévu uniforme entier de 40 à 120 min puis soustrait le retard pour obtenir le temps restant, éventuellement négatif. Il impose un retard nul avec une probabilité de 18 % ; sinon, le retard suit une Gamma de forme 2,2 et d'échelle 10 min, arrondie à la minute et plafonnée à 90 min. Le fichier contient **18,37 %** de retards nuls, y compris les tirages arrondis à zéro. La taille du groupe suit une loi triangulaire (minimum 1, mode 20, maximum 150), tronquée à l'entier. La distance est uniforme entière de 75 à 1 200 m. L'attente au contrôle suit une Gamma de forme 2,4 et d'échelle 5 min, arrondie à la minute et plafonnée à 60 min.
 
 Le temps nécessaire est simulé par la règle suivante, en minutes :
 
@@ -31,15 +30,18 @@ Les termes représentent 8 minutes de débarquement, une fermeture de l'embarque
 
 ### 2.3 Entraînement, choix et résultats
 
-Le découpage stratifié réserve **7 200 lignes à l'entraînement**, **2 400 à la validation** et **2 400 au test**. Les modèles comparés sont une régression logistique, un Gradient Boosting à histogrammes et un petit MLP à deux couches cachées de 16 et 8 neurones. La standardisation de la régression et du MLP est ajustée dans leurs pipelines. Pour chaque modèle, la calibration sigmoïde est ajustée sur les prédictions hors pli de trois partitions du jeu d'entraînement. Le choix du modèle repose sur le score de Brier en validation ; le test fournit l'évaluation finale.
+La règle de génération combine un temps linéaire et un bruit logistique : **la simulation favorise donc d'emblée la régression logistique**. On la retient pour sa simplicité et la qualité de ses probabilités sur ces données, avec le Brier de validation le plus faible (0,04146) et une calibration vérifiée sur le test (section 6.1). En exactitude, elle ne donne que **9 bonnes classifications de plus sur 2 400** que le Gradient Boosting et 4 de plus que le MLP. Ces faibles écarts sur un jeu synthétique ne suffisent pas à établir une supériorité générale.
 
-| Modèle | Brier (val.) ↓ | Exactitude | Précision | Rappel | F1 | ROC AUC |
-|---|---:|---:|---:|---:|---:|---:|
-| **Régression logistique** | **0,04146** | **93,79 %** | **89,93 %** | **90,05 %** | **89,99 %** | **0,9843** |
-| Gradient Boosting | 0,04610 | 93,42 % | 89,59 % | 89,11 % | 89,35 % | 0,9823 |
-| Petit MLP | 0,04598 | 93,63 % | 89,56 % | 89,92 % | 89,74 % | 0,9839 |
+Le découpage stratifié (graine 701) réserve **7 200 lignes à l'entraînement**, **2 400 à la validation** et **2 400 au test**. La régression et le MLP standardisent les entrées dans leurs pipelines. Le Gradient Boosting à histogrammes utilise au plus 120 itérations et 15 feuilles par arbre, avec un taux d'apprentissage de 0,1. Le MLP comporte deux couches cachées de 16 et 8 neurones (ReLU), un solveur Adam, 300 itérations au maximum et un arrêt anticipé. Les deux modèles utilisent la graine 701 ; les autres paramètres restent ceux de scikit-learn 1.8.0. Chaque calibration sigmoïde est ajustée sur des prédictions hors pli produites par une validation croisée stratifiée à trois plis (graine 701), à l'intérieur du jeu d'entraînement.
 
-Sauf indication contraire, les colonnes décrivent le jeu de test. Le seuil de classification vaut 0,50 pour toutes les métriques à seuil ; l'AUC et le Brier utilisent les probabilités brutes. La régression logistique est retenue : son score de Brier est le plus faible en validation. Sa forme linéaire convient à la règle de génération lorsque l'incertitude suit une loi logistique.
+| Modèle | Brier (val.) ↓ | Brier (test) ↓ | Exactitude | Précision | Rappel | F1 | ROC AUC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Régression logistique | 0,04146 | 0,04615 | 93,79 % | 89,93 % | 90,05 % | 89,99 % | 0,9843 |
+| Gradient Boosting | 0,04610 | 0,04813 | 93,42 % | 89,59 % | 89,11 % | 89,35 % | 0,9823 |
+| Petit MLP | 0,04598 | 0,04845 | 93,63 % | 89,56 % | 89,92 % | 89,74 % | 0,9839 |
+| Classe majoritaire (0) | — | 0,31000 | 69,00 % | — | 0,00 % | 0,00 % | 0,5000 |
+
+Hormis le Brier de validation, les résultats proviennent du test. L'exactitude, la précision, le rappel et le F1 utilisent un seuil de 0,50 ; l'AUC et le Brier utilisent les scores avant seuillage. La référence prédit toujours la classe majoritaire du jeu d'entraînement (« correspondance réussie ») et ne détecte aucun des 744 échecs du test. Sa précision est indéfinie, faute de prédictions positives.
 
 | Modèle | Vrais négatifs | Faux positifs | Faux négatifs | Vrais positifs |
 |---|---:|---:|---:|---:|
@@ -49,16 +51,20 @@ Sauf indication contraire, les colonnes décrivent le jeu de test. Le seuil de c
 
 ### 2.4 Temps de prédiction et intégration à T3
 
-Le modèle est exporté avec `joblib` puis chargé une fois, au démarrage du nœud B. Le benchmark utilise `perf_counter_ns`, après 100 appels de préchauffage, pour chronométrer 3 000 prédictions unitaires sur le jeu de test. Les mesures incluent la préparation du tableau d'entrée et `predict_proba`. Machine : Intel Core i5-1135G7, Linux x86-64, Python 3.14.10, scikit-learn 1.8.0 ; un thread numérique pour le benchmark d'inférence.
+Le modèle exporté avec `joblib` est chargé une fois, au démarrage de B. Après 100 appels de préchauffage, le benchmark chronomètre 3 000 prédictions unitaires avec `perf_counter_ns` : il parcourt les 2 400 lignes du test, puis réutilise les 600 premières. La mesure inclut la préparation du tableau d'entrée et `predict_proba`. Machine : Intel Core i5-1135G7, Linux x86-64, Python 3.14.10, scikit-learn 1.8.0 ; un thread numérique pour le benchmark d'inférence.
 
 | Mesure | n | Min. | Moy. | p95 | p99 | Max. |
 |---|---:|---:|---:|---:|---:|---:|
-| Inférence locale seule (ms) | 3 000 | 0,432 | 0,491 | 0,561 | 0,712 | 36,849 |
-| Aller-retour TCP A↔B sur loopback (ms) | 400 | 0,547 | 0,729 | 1,041 | 1,353 | 4,446 |
+| Inférence locale sur B (ms) | 3 000 | 0,431 | 0,620 | 0,973 | 1,118 | 42,689 |
+| Aller-retour TCP A↔B (ms), référence | 400 | 0,547 | 0,729 | 1,041 | 1,353 | 4,446 |
+| Aller-retour TCP C↔B (ms), appel de T3 | 400 | 0,555 | 0,719 | 0,848 | 0,997 | 3,616 |
+| De l'envoi par A à la réception par C via B (ms) | 400 | 0,583 | 0,728 | 0,944 | 1,391 | 4,849 |
 
-L'aller-retour est mesuré sur une connexion persistante en rejouant les quatre cas ; il inclut l'inférence, le traitement du message et le transport local, sans passage par C. Pour la modélisation de T3 (deadline 200 ms), on peut prendre **0,72 ms** comme coût d'inférence nominal (p99 arrondi par excès) et **37 ms** comme scénario d'exécution dégradée (maximum observé arrondi). Ces mesures ne constituent pas un WCET. Une validation de bout en bout de T3 doit inclure la file d'attente, le traitement du protocole et la communication dans les conditions du scénario.
+Pour **T3 sur C**, la mesure pertinente en mode appel synchrone est l'aller-retour **C→B→C**, soit **environ 1,00 ms au p99** contre une deadline de 200 ms. C envoie l'instantané `FLIGHT_DELAY` avec `origin: C` et reçoit `RISK_RESULT` sur la même connexion. Ce délai mesure l'attente de la réponse, distincte du temps CPU consommé par T3 sur C. Les 1,353 ms au p99 de l'essai A↔B constituent un point de comparaison : ce premier essai ne passait pas par C.
 
-B reçoit un instantané `FLIGHT_DELAY` sur TCP et renvoie `RISK_RESULT` avec le même identifiant, le risque, son niveau et le temps d'inférence. Le champ `estimated_delay_min` retransmet le retard fourni par le nœud A ; seul le risque est prédit par apprentissage. L'apprentissage est effectué hors ligne, et l'inférence s'effectue localement sur le nœud B pendant l'exécution.
+Le contrat M1 fixe l'enveloppe JSON par ligne (`id`, `type`, `origin`, `timestamp_ns`, `payload`). Le trajet direct du scénario distribué est **A→B→C** : A envoie `FLIGHT_DELAY` à B, qui transmet `RISK_RESULT` au port d'écoute de C avec le même `id` et `origin: B`. B répond également à A pour le suivi ; A ne relaie pas cette réponse. Dans ce mode, C reçoit le risque sans rappeler B pour le même événement. Le résultat contient le risque, le niveau et le temps d'inférence ; `estimated_delay_min` reprend le retard d'entrée. L'apprentissage est effectué hors ligne et B exécute l'inférence localement.
+
+Les essais TCP sont des exécutions séparées sur loopback, sans charge, avec une connexion persistante vers B. Pour le trajet direct, B ouvre une connexion vers C à chaque résultat ; le chronomètre s'arrête quand la maquette de C a lu la ligne, avant le traitement par l'ordonnanceur. Ces mesures ne donnent pas de WCET ni de garantie de deadline sous charge.
 
 ## 6. Utilisation du risque dans la décision (M6 — partie IA)
 
@@ -66,7 +72,7 @@ B reçoit un instantané `FLIGHT_DELAY` sur TCP et renvoie `RISK_RESULT` avec le
 
 Sur le jeu de test, le modèle retenu obtient un **score de Brier de 0,04615** et une **erreur de calibration moyenne pondérée (ECE) de 1,16 point de pourcentage** sur dix intervalles de probabilité. La taille des intervalles intermédiaires reste limitée : par exemple, pour 59 cas prédits entre 80 et 90 %, le risque moyen est de 85,95 %, contre 77,97 % d'échecs observés. Le score estime un risque sur la simulation ; sa calibration devra être vérifiée avant toute transposition à des données réelles.
 
-Les deux seuils sont définis comme paramètres métiers : à 0,40, on élargit la surveillance pour détecter davantage de groupes à risque ; à 0,75, on réserve l'escalade aux cas dont la probabilité de manquer la correspondance est plus élevée. Les résultats ci-dessous comptent l'ensemble des situations ayant franchi chaque seuil, y compris les alertes critiques dans la première ligne.
+Pour la surveillance, un faux négatif peut faire perdre la fenêtre d'intervention ; un faux positif entraîne surtout une vérification supplémentaire. Le seuil de **0,40** privilégie donc le rappel. Une fausse escalade, en revanche, peut retarder le traitement d'un autre groupe et mobiliser des ressources rares ; le seuil de **0,75** privilégie la précision pour la file prioritaire. Ce sont des paramètres métier, évalués ci-dessous ; les coûts n'ont pas été quantifiés. Les alertes critiques sont aussi comptées parmi les cas franchissant 0,40.
 
 | Alerte à partir de | Précision (val.) | Rappel (val.) | Précision (test) | Rappel (test) |
 |---|---:|---:|---:|---:|
@@ -84,8 +90,10 @@ Les deux seuils sont définis comme paramètres métiers : à 0,40, on élargit 
 
 Pour le rejeu TU701, le débit agrégé du contrôle est fixé à 10 personnes par minute et la distance à 450 m. Le passage de 120 à 150 personnes ajoute 3 minutes d'attente, tandis que le retard supplémentaire réduit le temps restant de 5 minutes. Les valeurs du tableau sont calculées par le modèle à partir des entrées, ce qui explique l'écart avec les valeurs indicatives de l'énoncé (87 %, 20 %, 65 %).
 
-C peut utiliser le niveau puis le score pour départager les actions admissibles entre dossiers de même priorité temporelle. Pour les trois demandes simultanées et équivalentes du scénario M6, l'ordre métier est **TU701 → TU703 → TU702**. Ainsi, la recherche d'une porte, le calcul du trajet et la notification du groupe TU701 peuvent être lancés en premier. L'ordonnanceur garde la responsabilité des deadlines et la réservation reste soumise à l'état des ressources. Le score `CRITICAL` indique un risque de correspondance élevé ; il ne redéfinit pas la criticité d'une tâche temps réel. La comparaison des temps de réponse avec et sans priorité IA sera mesurée sur le nœud C avec la même liste d'événements et la même charge.
+**Règle proposée pour C, à valider avec l'équipe chargée de l'ordonnancement.** C associe chaque `RISK_RESULT` au dossier par `id`. Les actions prêtes (recherche de porte, calcul de trajet, notification) héritent du niveau et du score de leur dossier. Le premier critère de tri de la file reste le rang temps réel : deadline absolue la plus proche en EDF, priorité de base en RM ou DM. À rang égal, C place `CRITICAL` devant `ELEVATED`, puis `NORMAL`. À niveau égal, le score `risk` le plus élevé passe en premier ; à score égal, C conserve l'ordre d'entrée. Le reclassement ne s'applique qu'aux actions en attente et ne modifie ni deadlines ni réservations. Le mode de référence conserve l'ordre d'entrée à rang temps réel égal.
+
+Pour vérifier la règle, rejouer les trois dossiers à rang égal, avec l'ordre d'entrée TU702 → TU703 → TU701. Le mode de référence conserve cet ordre, tandis que le mode IA doit produire **TU701 → TU703 → TU702**. Si TU702 a une deadline plus proche en EDF, il garde la priorité. La comparaison des temps de réponse reste à effectuer sur le nœud C, avec les mêmes événements et la même charge.
 
 **Limites.** La cible synthétique est dérivée des cinq entrées. Les métriques mesurent donc la capacité à retrouver la règle simulée, avec son bruit. Un seul débit de contrôle et une vitesse de marche uniforme simplifient le scénario. Les aléas réels de débarquement, de changement de porte et de passage au contrôle demanderaient des données opérationnelles et une nouvelle validation.
 
-**Sources et traçabilité.** `Projet-STR.pdf`, p. 3–4 (M2 et TU701) et p. 5–7 (M6 et surcharge) ; `plan-ai-smart-airport.md`, répartition Personne 1. Mesures brutes : `experiments/node_b_ai/results.json` et `experiments/node_b_ai/demo.json`.
+**Sources et traçabilité.** `Projet-STR.pdf`, p. 3–4 (M2 et TU701) et p. 5–7 (M6, trajet distribué et surcharge). Mesures brutes dans `experiments/node_b_ai/` : `results.json`, `demo.json`, `t3_rpc.json` et `risk_delivery.json`.
