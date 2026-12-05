@@ -1,0 +1,17 @@
+{
+  "concurrent_clients": 16,
+  "total_requests": 5000,
+  "errors": 0,
+  "error_rate": 0.0,
+  "wall_seconds": 5.44,
+  "throughput_req_per_sec": 919.2,
+  "client_latency_ms": {
+    "min": 1.261,
+    "p50": 16.767,
+    "p95": 25.337,
+    "p99": 30.766,
+    "max": 67.737
+  },
+  "sla_budget_ms": 200.0,
+  "sla_met": true
+}
