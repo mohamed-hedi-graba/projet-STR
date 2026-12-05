@@ -5,9 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![C](https://img.shields.io/badge/C-POSIX%20threads-A8B9CC?logo=c&logoColor=black)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.8.0-F7931E?logo=scikitlearn&logoColor=white)
-![Linux](https://img.shields.io/badge/Linux%20%2F%20WSL-requis-FCC624?logo=linux&logoColor=black)
-![TCP](https://img.shields.io/badge/R%C3%A9seau-TCP%20%2B%20JSON-informational)
-![Statut](https://img.shields.io/badge/statut-en%20d%C3%A9veloppement-orange)
+
 
 Projet du module **Systèmes Temps Réel**, INSAT, Université de Carthage.
 
