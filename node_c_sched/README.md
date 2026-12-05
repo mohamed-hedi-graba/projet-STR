@@ -1,138 +1,176 @@
-# Nœud C — Decision / Scheduler (Personne 2)
+# Nœud C : décision et ordonnancement
 
-## M3 : tâches temps réel et threads POSIX
+Le nœud C reçoit les événements de l'aéroport et le risque calculé par le nœud B. Il choisit la porte et l'action pour chaque vol, puis transmet sa décision au nœud A. Ses traitements sont des threads POSIX à priorités fixes, avec des deadlines vérifiées à chaque exécution.
 
-`rt_tasks.c` exécute le scénario TU701 avec cinq threads POSIX. Les tâches périodiques se réveillent à date absolue (`clock_nanosleep` + `TIMER_ABSTIME`), sans dérive. Les tâches sporadiques attendent un travail sur une file protégée par mutex et variable de condition.
+| Fichier | Contenu |
+|---|---|
+| `rt_tasks.c` | Le nœud C : threads T1 à T4, alerte critique, réception réseau, décision |
+| `scheduler_sim.py` | Simulateur RM / DM / EDF avec diagrammes de Gantt (M5) |
+| `Makefile` | Compilation (`gcc -pthread`) |
 
-| Tâche | Rôle | Type | Période | Deadline | Criticité | Priorité (DM) |
-|---|---|---|---:|---:|---|---:|
-| **ALERTE** | Alerte critique : porte indisponible | Sporadique | — | 50 ms | Critique | 90 |
-| **T1** | Surveillance des vols | Périodique | 100 ms | 100 ms | Haute | 80 |
-| **T4** | Décision et gestion des ressources | Sporadique | — | 100 ms | Haute | 79 |
-| **T3** | Prédiction IA (appel du nœud B) | Sporadique | — | 200 ms | Haute | 70 |
-| **T2** | Surveillance des files passagers | Périodique | 500 ms | 500 ms | Moyenne | 60 |
-
-Les priorités suivent l'ordre Deadline Monotonic (deadline la plus courte = priorité la plus haute). Elles sont appliquées avec `SCHED_FIFO` si le programme a les droits root ; sinon, l'ordonnanceur Linux par défaut est utilisé et le programme l'indique.
-
-**Chaînes d'activation**
-
-```
-T1 détecte un retard       ->  T3 demande le risque à B  ->  T4 décide (porte + action)
-T1 détecte une porte perdue ->  ALERTE ferme la porte     ->  T4 réaffecte une porte
-T2 détecte une nouvelle file ->  mise à jour de l'attente au contrôle (file / 10 pers./min)
-```
-
-L'état partagé (portes, file de sécurité, dernier risque par vol) est protégé par un mutex.
-
-**Scénario rejoué** (temps compressé)
-
-| Instant | Événement | Résultat |
-|---:|---|---|
-| 520 ms | 10:05 — TU701 retard 20 min | Risque 88,99 % `CRITICAL`, porte G12 conservée, plan prioritaire |
-| 1 030 ms | 10:06 — porte G12 indisponible | Alerte, **G15 réservée** pour TU701 |
-| 1 540 ms | 10:07 — file de sécurité à 150 personnes | Attente estimée 15 min |
-| 2 050 ms | 10:08 — retard porté à 25 min | Risque 98,81 % `CRITICAL`, G15 conservée |
-
-Si B est injoignable, T3 le signale et T4 décide quand même, par prudence, avec un traitement prioritaire.
+Résultats bruts : [`experiments/node_c_sched/`](../experiments/node_c_sched/).
 
 ## Lancement
 
-Sous Linux ou WSL, depuis la racine du dépôt :
+Depuis la racine du dépôt. Compiler une fois :
 
 ```bash
-python -m node_b_ai.server          # terminal 1 : nœud B sur 127.0.0.1:9102
-make -C node_c_sched run            # terminal 2 : compile et lance le scénario
+make -C node_c_sched
 ```
 
-Options : `node_c_sched/rt_tasks [--duration MS] [--b-host IP] [--b-port PORT] [--out FICHIER]`.
+| Usage | Commandes |
+|---|---|
+| Scénario TU701 joué par C (M3) | `python -m node_b_ai.server`, puis `make -C node_c_sched run` |
+| Ordre fixe ou ordre guidé par l'IA (M6) | `python -m node_b_ai.server`, puis `node_c_sched/rt_tasks --m6 --priority ia --t4-work 30` |
+| Système distribué A → B → C (M7) | `python -m node_b_ai.server --scheduler 127.0.0.1 9103`, puis `node_c_sched/rt_tasks --listen 9103 --a-port 9101 --priority ia` |
+| Étude RM / DM / EDF (M5) | `python node_c_sched/scheduler_sim.py` |
 
-## Mesures
+| Option | Effet |
+|---|---|
+| `--listen PORT` | Reçoit les messages de A et de B sur ce port au lieu de jouer le scénario interne |
+| `--a-port PORT` | Envoie chaque nouvelle décision au nœud A (`--a-host` pour une autre machine) |
+| `--m6` | Trois retards simultanés : TU702, TU703, puis TU701 |
+| `--priority fixe` ou `ia` | Ordre de la file de T4 : arrivée, ou niveau de risque puis risque |
+| `--t4-work MS` | Durée simulée d'une décision (recherche de porte, trajet, notification) |
+| `--duration MS`, `--out FICHIER` | Durée de l'exécution et fichier de résultats JSON |
+| `--b-host IP`, `--b-port PORT` | Adresse du nœud B (127.0.0.1:9102 par défaut) |
 
-Exécution sous WSL2 (Ubuntu 24.04, gcc 13.3), `SCHED_OTHER`, durée 3 s. Résultats bruts : [`experiments/node_c_sched/m3_threads.json`](../experiments/node_c_sched/m3_threads.json).
+Ctrl+C arrête le nœud proprement et écrit les résultats.
 
-| Tâche | Exécutions | C min (ms) | C moy (ms) | C max (ms) | Réponse max (ms) | Latence de démarrage max (ms) | Deadlines manquées |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| T1 | 31 | 0,000 | 0,006 | 0,057 | 0,106 | 0,106 | 0 |
-| T2 | 7 | 0,000 | 0,006 | 0,039 | 0,123 | 0,084 | 0 |
-| T3 | 2 | 1,772 | 1,850 | 1,927 | 1,976 | 0,107 | 0 |
-| T4 | 3 | 0,001 | 0,001 | 0,002 | 0,051 | 0,049 | 0 |
-| ALERTE | 1 | 0,001 | 0,001 | 0,001 | 0,048 | 0,046 | 0 |
+## Tâches
 
-- T3 est la tâche la plus longue, car elle attend la réponse réseau de B (~1,9 ms). Cela reste très loin de sa deadline de 200 ms.
-- Le temps **événement → décision** est de 52 à 82 ms. Il est dominé par l'attente du prochain réveil de T1 (période de 100 ms), et non par le calcul.
-- Ces mesures portent sur un système peu chargé, sans `SCHED_FIFO`. Elles ne constituent pas un pire cas garanti (WCET).
+| Tâche | Rôle | Type | Période | Deadline | Priorité |
+|---|---|---|---:|---:|---:|
+| ALERTE | Ferme une porte indisponible et demande la réaffectation du vol | Sporadique | | 50 ms | 90 |
+| T1 | Surveille les vols : retards, portes perdues | Périodique | 100 ms | 100 ms | 80 |
+| T4 | Choisit la porte et l'action, informe le nœud A | Sporadique | | 100 ms | 79 |
+| T3 | Demande le risque au nœud B | Sporadique | | 200 ms | 70 |
+| T2 | Met à jour la file du contrôle de sécurité (10 personnes par minute) | Périodique | 500 ms | 500 ms | 60 |
+| RX | Reçoit les messages de A et de B, ignore les doublons | Sporadique | | | |
 
-## M5 : ordonnancement RM, DM et EDF
+Les priorités suivent Deadline Monotonic : la deadline la plus courte passe en premier. Elles s'appliquent avec `SCHED_FIFO` quand le programme a les droits root, sinon avec l'ordonnanceur par défaut, ce que le programme affiche au démarrage. T1 et T2 se réveillent à date absolue (`clock_nanosleep`), donc leurs périodes ne dérivent pas. Les tâches sporadiques attendent leur travail dans une file protégée par un mutex et une variable de condition. Un second mutex protège l'état partagé : portes, file de sécurité et dossier de chaque vol.
 
-`scheduler_sim.py` est un simulateur discret (pas de 1 ms, un processeur, préemption) qui compare les trois politiques :
+```
+T1 : retard détecté        -> T3 interroge B   -> T4 décide
+T1 ou A : porte fermée     -> ALERTE           -> T4 réaffecte le vol
+A : nouvelle file          -> T2 recalcule l'attente au contrôle
+B : risque poussé sur 9103 -> RX               -> T4 décide
+```
 
-| Politique | Qui passe en premier | Priorité |
+En mode distribué, A surveille les vols et B envoie lui-même le risque : T1 et T3 restent actifs mais n'ont rien à traiter.
+
+## Décision de T4
+
+La porte change seulement si la porte du vol est fermée : T4 réserve alors la première porte libre. Un vol dont C ne suit pas la porte garde la sienne, gérée par A.
+
+| Niveau reçu de B | Action |
+|---|---|
+| `CRITICAL` (risque ≥ 0,75) | Plan prioritaire : trajet guidé et notification immédiate des passagers |
+| `ELEVATED` (0,40 à 0,75) | Surveillance renforcée et notification |
+| `NORMAL` (< 0,40) | Suivi normal |
+| Pas de réponse de B | Traitement prioritaire par prudence |
+
+T4 garde le plan en cours de chaque vol. Un nouveau niveau démarre, renforce ou allège le plan ; le même niveau laisse le plan actif. A n'est prévenu que si quelque chose change : nouveau plan, nouveau niveau ou nouvelle porte.
+
+## Messages échangés
+
+Une ligne JSON par connexion TCP, avec l'enveloppe commune `id`, `type`, `origin`, `timestamp_ns` et `payload`.
+
+| Sens | Port | Types |
 |---|---|---|
-| **RM** (Rate Monotonic) | La période la plus courte | Fixe |
-| **DM** (Deadline Monotonic) | La deadline relative la plus courte | Fixe |
-| **EDF** (Earliest Deadline First) | La deadline absolue la plus proche | Dynamique |
+| B → C | 9103 | `RISK_RESULT` |
+| A → C | 9103 | `GATE_UNAVAILABLE` (`gate`), `QUEUE_UPDATE` (`queue_people`) |
+| C → A | 9101 | `DECISION` |
 
-Toutes les tâches sont activées ensemble à t = 0 (instant critique). Un travail en retard continue son exécution : le dépassement est compté et son temps de réponse réel est conservé. Pour RM et DM, chaque résultat est vérifié par l'**analyse du temps de réponse** (RTA, R = C + Σ ⌈R/Tj⌉·Cj) ; simulation et analyse donnent les mêmes valeurs dans tous les cas étudiés.
-
-```bash
-python node_c_sched/scheduler_sim.py   # depuis la racine, Python standard uniquement
+```json
+{"id":"A-GATE-1","type":"GATE_UNAVAILABLE","origin":"A","timestamp_ns":1,"payload":{"gate":"G12"}}
+{"id":"A-GATE-1-DEC","type":"DECISION","origin":"C","timestamp_ns":18608881569059,"payload":{"flight_id":"TU701","gate_action":"REASSIGN","gate":"G15","action":"PRIORITY_PLAN","plan":"ACTIVE","risk":0.988090,"risk_level":"CRITICAL","connecting_passengers":35}}
 ```
 
-Sorties : [`experiments/node_c_sched/m5_scheduling.json`](../experiments/node_c_sched/m5_scheduling.json) et les diagrammes de Gantt dans [`experiments/node_c_sched/gantt/`](../experiments/node_c_sched/gantt/).
+`gate_action` vaut `KEEP`, `REASSIGN`, `UNCHANGED` ou `NO_FREE_GATE`. `plan` vaut `NEW`, `ACTIVE`, `ESCALATED` ou `DOWNGRADED`.
 
-### 1. Exemple de l'énoncé : validation manuelle
+## Résultats
 
-T1 (C=5, T=20), T2 (C=10, T=50), T3 (C=20, T=100), avec D = T.
+Mesures sans `SCHED_FIFO`, sur une machine peu chargée. Ce sont des temps observés, pas des pires cas garantis (WCET).
 
-U = 5/20 + 10/50 + 20/100 = **0,65** ≤ 3·(2^(1/3) − 1) = **0,78** : RM est garanti.
+### M3 : scénario TU701
 
-Calcul à la main (RM) : R1 = 5 ; R2 = 10 + ⌈15/20⌉·5 = 15 ; R3 = 20 + ⌈40/20⌉·5 + ⌈40/50⌉·10 = **40**. Le simulateur trouve les mêmes valeurs. Comme D = T, DM et EDF donnent ici exactement le même ordre que RM.
+| Instant | Événement | Décision |
+|---:|---|---|
+| 520 ms | 10:05, TU701 retardé de 20 min | Risque 88,99 % `CRITICAL` : plan prioritaire, porte G12 conservée |
+| 1 030 ms | 10:06, porte G12 indisponible | Alerte, puis G15 réservée pour TU701 |
+| 1 540 ms | 10:07, file de 150 personnes | Attente au contrôle portée à 15 min |
+| 2 050 ms | 10:08, retard porté à 25 min | Risque 98,81 % `CRITICAL` : plan déjà actif, G15 conservée |
+
+| Tâche | Exécutions | C moyen (ms) | C max (ms) | Réponse max (ms) | Deadlines manquées |
+|---|---:|---:|---:|---:|---:|
+| T1 | 31 | 0,006 | 0,057 | 0,106 | 0 |
+| T2 | 7 | 0,006 | 0,039 | 0,123 | 0 |
+| T3 | 2 | 1,850 | 1,927 | 1,976 | 0 |
+| T4 | 3 | 0,001 | 0,002 | 0,051 | 0 |
+| ALERTE | 1 | 0,001 | 0,001 | 0,048 | 0 |
+
+T3 est la tâche la plus longue parce qu'elle attend la réponse de B, environ 1,9 ms pour une deadline de 200 ms. Entre l'événement et la décision, il s'écoule 52 à 82 ms. Ce délai vient presque entièrement de l'attente du prochain réveil de T1 (période de 100 ms) ; le calcul lui-même prend environ 2 ms. Raccourcir la période de T1 réduirait ce délai, au prix de plus de réveils.
+
+### M5 : RM, DM ou EDF
+
+`scheduler_sim.py` simule un processeur pas à pas (1 ms), avec préemption, toutes les tâches activées à t = 0. Pour RM et DM, chaque temps de réponse est recalculé par l'analyse exacte R = C + Σ ⌈R/Tj⌉·Cj ; simulation et calcul donnent les mêmes valeurs partout.
+
+Exemple de l'énoncé, T1 (5/20), T2 (10/50), T3 (20/100) : U = 0,65, sous la borne RM de 0,78. Le calcul à la main donne R3 = 20 + 2·5 + 1·10 = 40 ms, comme la simulation. Avec D = T, les trois politiques produisent le même ordre.
 
 ![Exemple de l'énoncé](../experiments/node_c_sched/gantt/exemple.svg)
 
-### 2. Tâches du nœud C : pourquoi DM plutôt que RM
+Pour les tâches du nœud C, les temps d'exécution C sont des budgets d'étude, bien plus grands que les temps mesurés en M3, afin de charger le processeur :
 
-Les tâches sporadiques sont modélisées par leur intervalle minimal d'activation. Les C sont des **budgets d'étude** (pire cas supposé sur un calculateur embarqué chargé), bien plus grands que les temps mesurés en M3.
-
-| Tâche | C | T | D | RM : réponse max | DM : réponse max | EDF : réponse max |
+| Tâche | C | T | D | Réponse max RM | Réponse max DM | Réponse max EDF |
 |---|---:|---:|---:|---:|---:|---:|
 | T1 | 20 | 100 | 100 | 20 | 30 | 30 |
 | T4 | 15 | 200 | 100 | 35 | 45 | 45 |
 | T3 | 30 | 250 | 200 | 65 | 75 | 75 |
 | T2 | 40 | 500 | 500 | 125 | 135 | 135 |
-| ALERTE | 10 | 1000 | **50** | **135 ✕** | 10 | 10 |
+| ALERTE | 10 | 1000 | 50 | 135 (manquée) | 10 | 10 |
 
-U = 0,485 seulement, et pourtant **RM rate l'alerte**. RM classe les tâches par période : l'alerte, rare (T = 1000 ms), passe en dernier alors que sa deadline est de 50 ms. DM et EDF la traitent en premier, et toutes les deadlines sont respectées. Avec des deadlines inférieures aux périodes, la borne de RM ne suffit plus : c'est la deadline qui doit fixer la priorité.
+Le processeur n'est occupé qu'à 48,5 %, et RM manque pourtant l'alerte. RM classe les tâches par période ; l'alerte est rare (une fois par seconde au plus), donc elle passe en dernier malgré sa deadline de 50 ms. DM et EDF la traitent d'abord et respectent toutes les deadlines.
 
 ![Tâches du nœud C](../experiments/node_c_sched/gantt/aeroport.svg)
 
-### 3. Charge élevée : quand EDF fait mieux que DM
-
-T1 (C=2, T=D=5) et T2 (C=4, T=D=7) : U = **0,971**, au-dessus de la borne RM (0,83) mais sous 1.
-
-- **RM / DM** : T1 interrompt toujours T2, qui finit à 8 ms et manque sa deadline de 7 ms.
-- **EDF** : à t = 5, la deadline de T2 (7) est plus proche que celle du nouveau T1 (10). T2 continue et finit à 6, puis T1 finit à 8, avant sa deadline de 10. Aucun dépassement.
-
-Avec D = T, EDF est optimal jusqu'à U = 1.
+Avec deux tâches très chargées, T1 (2/5) et T2 (4/7), U = 0,971 : RM et DM manquent la deadline de T2 (fin à 8 ms pour 7), alors qu'EDF laisse T2 finir à 6 ms parce que sa deadline absolue est plus proche que celle du nouveau T1.
 
 ![Deux tâches, charge élevée](../experiments/node_c_sched/gantt/edf_vs_rm.svg)
 
-### 4. Montée en charge des tâches du nœud C
+En augmentant les C des tâches du nœud C (T et D fixes), sur 1 000 ms :
 
-Les C sont multipliés pour viser une charge U, avec T et D fixes. Nombre de deadlines manquées sur 1 000 ms :
-
-| U | RM | DM | EDF |
+| Charge U | RM | DM | EDF |
 |---:|---|---|---|
-| 0,50 – 0,95 | ALERTE : 1 | OK | OK |
-| 1,00 | T2 : 1, ALERTE : 1 | T2 : 1 | T2 : 1 |
-| 1,10 | T2 : 2, ALERTE : 1 | T4 : 1, T3 : 2, T2 : 2 | T1 : 3, T4 : 2, T3 : 3, T2 : 2 |
+| 0,50 à 0,95 | ALERTE manquée | Aucun dépassement | Aucun dépassement |
+| 1,00 | T2 et ALERTE manquées | T2 manquée | T2 manquée |
+| 1,10 | T2 (2) et ALERTE | T4, T3 (2), T2 (2) | T1 (3), T4 (2), T3 (3), T2 (2) |
 
-- **RM** rate l'alerte critique dès la plus faible charge.
-- **DM et EDF** tiennent toutes les deadlines jusqu'à U ≈ 0,95. À U ≈ 0,90, la tâche la plus exposée sous DM est T2 (474 ms pour une deadline de 500 ms).
-- À U ≈ 1,00, même EDF manque une deadline. Avec D < T, la condition U ≤ 1 ne suffit plus.
-- En **surcharge** (U = 1,10) :
-  - DM sacrifie les tâches les moins prioritaires (T2, T3, T4) mais protège T1 et l'alerte.
-  - EDF répartit les dépassements sur presque toutes les tâches (effet domino).
-  - C'est pourquoi DM est retenu pour le nœud C : le comportement en surcharge reste prévisible pour les tâches critiques.
+DM et EDF se valent jusqu'à 0,95. En surcharge, DM abandonne les tâches les moins urgentes et protège T1 et l'alerte, tandis qu'EDF fait manquer presque toutes les tâches. Le nœud C utilise donc DM : son comportement en surcharge reste prévisible pour les tâches critiques. Diagrammes à forte charge : [U ≈ 0,90](../experiments/node_c_sched/gantt/charge_090.svg), [U ≈ 0,95](../experiments/node_c_sched/gantt/charge_095.svg).
 
-Diagrammes sous forte charge : [U ≈ 0,90](../experiments/node_c_sched/gantt/charge_090.svg) · [U ≈ 0,95](../experiments/node_c_sched/gantt/charge_095.svg).
+### M6 : ordre fixe ou ordre guidé par l'IA
+
+TU702, TU703 et TU701 sont retardés au même instant et arrivent à T4 dans cet ordre, le plus défavorable pour TU701. Toutes les décisions de T4 ont la même priorité DM : l'IA ne fait que départager des travaux de même urgence. Temps de réponse de T4, pour une deadline de 100 ms :
+
+| Coût d'une décision | Ordre | 1er | 2e | 3e |
+|---|---|---|---|---|
+| 30 ms | Fixe | TU702 : 30 ms | TU703 : 60 ms | TU701 : 90 ms |
+| 30 ms | IA | TU701 : 30 ms | TU703 : 60 ms | TU702 : 90 ms |
+| 40 ms | Fixe | TU702 : 40 ms | TU703 : 80 ms | TU701 : 120 ms (manquée) |
+| 40 ms | IA | TU701 : 40 ms | TU703 : 80 ms | TU702 : 120 ms (manquée) |
+
+À 30 ms par décision, TU701 (89 % de risque) obtient sa décision en 30 ms au lieu de 90. À 40 ms, trois décisions demandent 120 ms et une deadline est manquée dans les deux cas. L'ordre fixe fait manquer le vol critique ; l'ordre IA fait manquer TU702, dont le risque n'est que de 22 %. La priorité guidée par l'IA ne crée pas de temps de calcul : elle choisit quel vol subit le retard. Seuls l'ordonnancement et une charge maîtrisée garantissent les deadlines.
+
+### M7 : réception et envoi des décisions
+
+Essai avec un nœud A simulé : 16 résultats de B, une porte fermée et une nouvelle file envoyées par A, puis un doublon et un message invalide.
+
+| Mesure | Valeur |
+|---|---|
+| Messages acceptés | 16 `RISK_RESULT`, 1 `GATE_UNAVAILABLE`, 1 `QUEUE_UPDATE` |
+| Doublon et message invalide | Ignorés tous les deux |
+| Décisions envoyées à A | 4 sur 17 décisions, aucun échec d'envoi |
+| Réception → décision | 0,10 ms en moyenne, 0,37 ms au maximum |
+| Deadlines manquées | 0 |
+
+Les 13 décisions non envoyées répétaient un plan déjà actif. Quand A a signalé la fermeture de G12, C a réservé G15 pour TU701 et l'a annoncé à A. Décisions reçues par A : [`m7_decisions_recues_par_A.jsonl`](../experiments/node_c_sched/m7_decisions_recues_par_A.jsonl).

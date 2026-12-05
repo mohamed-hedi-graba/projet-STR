@@ -1,4 +1,4 @@
-# Nœud B — AI Predictor (Personne 1)
+# Nœud B : AI Predictor
 
 Prédiction du risque de correspondance manquée, du générateur de données au service d'inférence TCP. Cette contribution couvre M2 et la partie IA de M6 du [plan de travail](../docs/plan-ai-smart-airport.md).
 
@@ -8,7 +8,7 @@ Prédiction du risque de correspondance manquée, du générateur de données au
 | Entraînement et modèle prêt à servir | [`entrainement.ipynb`](entrainement.ipynb), [`train.py`](train.py), [`model.joblib`](model.joblib) |
 | Nœud B et scénario rejouable | [`server.py`](server.py), [`demo.py`](demo.py), [`scenarios.json`](scenarios.json) |
 | Mesures expérimentales | [Modèles et inférence](../experiments/node_b_ai/results.json), [A↔B](../experiments/node_b_ai/demo.json), [T3 C↔B](../experiments/node_b_ai/t3_rpc.json), [livraison A→B→C](../experiments/node_b_ai/risk_delivery.json) |
-| Contribution au compte rendu | [`PDF`](../docs/rapport-personne-1.pdf), [`Markdown`](../docs/rapport-personne-1.md) |
+| Contribution au compte rendu | [`PDF`](../docs/rapport-ia.pdf), [`Markdown`](../docs/rapport-ia.md) |
 
 ## Installation et lancement
 
@@ -81,7 +81,7 @@ Puis, dans un second terminal, lancer la démo qui simule A et la réception sur
 python -m node_b_ai.demo --receive-risk-on 9103 --repeat 100
 ```
 
-C reçoit une ligne par connexion, sans accusé de réception applicatif. A utilise sa copie pour le suivi sans la relayer et C ne rappelle pas B pour ce même événement. Une erreur TCP à l'envoi vers C renvoie `ERROR` / `SCHEDULER_UNAVAILABLE` à A. C peut dédupliquer une réémission par `id`. Le classement proposé pour M6 est détaillé à la [section 6.2 du compte rendu](../docs/rapport-personne-1.md#62-résultats-des-scénarios-et-interface-avec-c).
+C reçoit une ligne par connexion, sans accusé de réception applicatif. A utilise sa copie pour le suivi sans la relayer et C ne rappelle pas B pour ce même événement. Une erreur TCP à l'envoi vers C renvoie `ERROR` / `SCHEDULER_UNAVAILABLE` à A. C peut dédupliquer une réémission par `id`. Le classement proposé pour M6 est détaillé à la [section 6.2 du compte rendu](../docs/rapport-ia.md#62-résultats-des-scénarios-et-interface-avec-c).
 
 ### Erreurs de protocole
 
