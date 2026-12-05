@@ -73,7 +73,8 @@ projet-STR/
 ├── artifacts/node_b/         # Nœud B : modèles LightGBM, manifestes, feature store
 ├── configs/airports/         # Nœud B : configuration des aéroports (ATL) et schéma
 ├── node_c_sched/             # Nœud C : threads T1–T4, ordonnancement RM/DM/EDF
-├── node_a/                   # Nœud A : vols, portes, bus, sémaphores               (à venir)
+├── node_a/                   # Nœud A : vols, portes, bus, sémaphores, scénarios
+├── common/                   # Bibliothèque de messages TCP partagée (C)
 ├── scripts/                  # Ingestion des données réelles, benchmark du nœud B
 ├── tests/                    # Tests d'intégration du nœud B
 ├── experiments/              # Mesures brutes (JSON) par nœud
@@ -120,6 +121,14 @@ make -C node_c_sched run                                      # scénario TU701 
 node_c_sched/rt_tasks --m6 --priority ia --t4-work 30         # priorité guidée par l'IA (M6)
 node_c_sched/rt_tasks --listen 9103 --a-port 9101             # mode distribué avec le nœud A (M7)
 ```
+
+**Démonstration complète A → C → B → C → A** (Linux ou WSL, environnement Python installé)
+
+```bash
+./run_demo.sh prof    # retard de 25 min, G12 indisponible, file de 150 ; aussi : tu701, surcharge, live, bench
+```
+
+Détails, expériences M4 et mesures M7 : [`node_a/README.md`](node_a/README.md).
 
 **Nœud C : simulateur RM / DM / EDF** (Python standard, aucune dépendance)
 

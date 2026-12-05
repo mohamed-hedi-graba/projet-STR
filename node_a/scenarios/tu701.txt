@@ -1,0 +1,6 @@
+# Scénario de référence TU701 (1 minute du scénario = 500 ms)
+# t_ms  commande
+0       delay TU701 20     # 10:05 TU701 annonce 20 min de retard
+500     gate G12 down      # 10:06 la porte G12 devient indisponible
+1000    queue 150          # 10:07 la file de sécurité passe à 150 personnes
+1500    delay TU701 25     # 10:08 le retard passe à 25 min

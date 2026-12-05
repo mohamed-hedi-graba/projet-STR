@@ -1,0 +1,16 @@
+{"t_ms":0.636,"tag":"SCÉNARIO","msg":"lecture de scenarios/tu701.txt"}
+{"t_ms":0.777,"tag":"EVENT","msg":"TU701 retardé de 20 min"}
+{"t_ms":1.085,"tag":"A->C","msg":"A-TU701-0001 FLIGHT_DELAY {\"flight_id\":\"TU701\",\"delay_min\":20,\"connecting_passengers\":35}"}
+{"t_ms":8.783,"tag":"C->A","msg":"DECISION TU701 : risque 81.7 % CRITICAL, marge -14 min, porte KEEP G12, PRIORITY_PLAN, plan NEW [TU701 retard -> décision : 7.83 ms]"}
+{"t_ms":9.138,"tag":"BUS","msg":"TU701 groupe 1/2 part (4 bus libres)"}
+{"t_ms":9.177,"tag":"NOTIF","msg":"passagers en correspondance de TU701 (35) : porte G12, trajet guidé prioritaire"}
+{"t_ms":9.261,"tag":"BUS","msg":"TU701 groupe 2/2 part (3 bus libres)"}
+{"t_ms":500.808,"tag":"EVENT","msg":"porte G12 indisponible, vol à replacer : TU701 (sémaphore portes = 2)"}
+{"t_ms":501.125,"tag":"A->C","msg":"A-GATE-0002 GATE_UNAVAILABLE {\"gate\":\"G12\"}"}
+{"t_ms":501.919,"tag":"C->A","msg":"DECISION TU701 : risque 81.7 % CRITICAL, marge -14 min, porte REASSIGN G15, PRIORITY_PLAN, plan ACTIVE [porte G12 fermée -> décision : 0.90 ms]"}
+{"t_ms":501.953,"tag":"PORTE","msg":"G15 réservée pour TU701 (sémaphore portes = 1)"}
+{"t_ms":501.963,"tag":"NOTIF","msg":"passagers en correspondance de TU701 (35) : porte G15, trajet guidé prioritaire"}
+{"t_ms":1000.832,"tag":"EVENT","msg":"file de sécurité : 150 personnes"}
+{"t_ms":1001.167,"tag":"A->C","msg":"A-QUEUE-0003 QUEUE_UPDATE {\"queue_people\":150}"}
+{"t_ms":1500.768,"tag":"EVENT","msg":"TU701 retardé de 25 min"}
+{"t_ms":1501.186,"tag":"A->C","msg":"A-TU701-0004 FLIGHT_DELAY {\"flight_id\":\"TU701\",\"delay_min\":25,\"connecting_passengers\":35}"}

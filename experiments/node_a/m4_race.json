@@ -1,0 +1,15 @@
+{
+  "trials_per_run": 10000,
+  "runs": 30,
+  "cpus": 8,
+  "results": [
+    {"mode": "SANS", "window_us": 0, "double_allocations_total": 617, "mean_per_run": 20.57, "min": 5, "max": 39, "percent": 0.206},
+    {"mode": "SANS", "window_us": 1, "double_allocations_total": 77750, "mean_per_run": 2591.67, "min": 1964, "max": 3581, "percent": 25.917},
+    {"mode": "SANS", "window_us": 10, "double_allocations_total": 286279, "mean_per_run": 9542.63, "min": 7539, "max": 9943, "percent": 95.426},
+    {"mode": "MUTEX", "window_us": 0, "double_allocations_total": 0, "mean_per_run": 0.00, "min": 0, "max": 0, "percent": 0.000},
+    {"mode": "MUTEX", "window_us": 1, "double_allocations_total": 0, "mean_per_run": 0.00, "min": 0, "max": 0, "percent": 0.000},
+    {"mode": "MUTEX", "window_us": 10, "double_allocations_total": 0, "mean_per_run": 0.00, "min": 0, "max": 0, "percent": 0.000},
+    {"mode": "SEM+MUTEX", "window_us": 0, "double_allocations_total": 0, "mean_per_run": 0.00, "min": 0, "max": 0, "percent": 0.000}
+  ],
+  "critical_section_ns": {"count": 200000, "mean": 110.2, "p99": 281, "max": 12286}
+}

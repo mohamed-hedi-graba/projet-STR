@@ -1,0 +1,22 @@
+{
+  "mode": "distribué : A -> C, C <-> B, C -> A",
+  "policy": "SCHED_OTHER (ordonnanceur Linux par défaut)",
+  "duration_ms": 3600000,
+  "node_b": "127.0.0.1:9102",
+  "t4_order": "ia",
+  "t4_work_ms": 0,
+  "rx": {"port": 9103, "flight_delay": 1, "gate_unavailable": 1, "queue_update": 1, "duplicates_ignored": 0, "invalid": 0},
+  "node_a": {"address": "127.0.0.1:9101", "decisions_sent": 2, "send_failures": 0},
+  "reception_to_decision_ms": {"count": 2, "mean": 2.0649, "max": 3.8850},
+  "tasks": [
+    {"name": "T1", "role": "Surveillance des vols", "type": "périodique", "criticality": "haute", "period_ms": 100, "deadline_ms": 100, "priority": 80, "runs": 43, "exec_ms": {"min": 0.0000, "mean": 0.0001, "max": 0.0005}, "response_ms": {"mean": 0.1203, "max": 0.8320}, "start_latency_ms": {"min": 0.0582, "max": 0.8319}, "jitter_ms": 0.7737, "deadline_misses": 0},
+    {"name": "T2", "role": "Surveillance des files passagers", "type": "périodique", "criticality": "moyenne", "period_ms": 500, "deadline_ms": 500, "priority": 60, "runs": 10, "exec_ms": {"min": 0.0004, "mean": 0.0124, "max": 0.1144}, "response_ms": {"mean": 0.1419, "max": 0.2317}, "start_latency_ms": {"min": 0.0617, "max": 0.2310}, "jitter_ms": 0.1692, "deadline_misses": 0},
+    {"name": "T3", "role": "Prédiction IA (appel du nœud B)", "type": "sporadique", "criticality": "haute", "period_ms": null, "deadline_ms": 200, "priority": 70, "runs": 1, "exec_ms": {"min": 3.6109, "mean": 3.6109, "max": 3.6109}, "response_ms": {"mean": 3.6339, "max": 3.6339}, "start_latency_ms": {"min": 0.0229, "max": 0.0229}, "jitter_ms": 0.0000, "deadline_misses": 0},
+    {"name": "T4", "role": "Décision et gestion des ressources", "type": "sporadique", "criticality": "haute", "period_ms": null, "deadline_ms": 100, "priority": 79, "runs": 2, "exec_ms": {"min": 0.0734, "mean": 0.0900, "max": 0.1065}, "response_ms": {"mean": 0.1337, "max": 0.1456}, "start_latency_ms": {"min": 0.0391, "max": 0.0483}, "jitter_ms": 0.0092, "deadline_misses": 0},
+    {"name": "ALERTE", "role": "Alerte critique (porte indisponible)", "type": "sporadique", "criticality": "critique", "period_ms": null, "deadline_ms": 50, "priority": 90, "runs": 1, "exec_ms": {"min": 0.0012, "mean": 0.0012, "max": 0.0012}, "response_ms": {"mean": 0.0456, "max": 0.0456}, "start_latency_ms": {"min": 0.0443, "max": 0.0443}, "jitter_ms": 0.0000, "deadline_misses": 0}
+  ],
+  "decisions": [
+    {"order": 1, "flight": "TU701", "risk": 0.884223, "risk_level": "CRITICAL", "slack_p50_min": -20.0, "gate_action": "KEEP", "action": "PRIORITY_PLAN", "plan": "NEW", "sent_to_a": 1, "decision": "porte G12 conservée ; plan prioritaire : trajet guidé et notification immédiate (plan démarré)", "t4_response_ms": 0.1456, "t4_deadline_met": true, "reception_to_decision_ms": 3.8850},
+    {"order": 2, "flight": "TU701", "risk": 0.884223, "risk_level": "CRITICAL", "slack_p50_min": -20.0, "gate_action": "REASSIGN", "action": "PRIORITY_PLAN", "plan": "ACTIVE", "sent_to_a": 1, "decision": "nouvelle porte G15 réservée ; plan prioritaire : trajet guidé et notification immédiate (plan déjà actif)", "t4_response_ms": 0.1217, "t4_deadline_met": true, "reception_to_decision_ms": 0.2448}
+  ]
+}

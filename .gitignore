@@ -2,3 +2,8 @@
 __pycache__/
 .ipynb_checkpoints/
 node_c_sched/rt_tasks
+node_a/demo_resources
+node_a/node_a
+node_a/race_experiment
+node_a/prio_inversion
+experiments/node_a/logs/

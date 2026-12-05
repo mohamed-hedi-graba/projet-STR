@@ -1,0 +1,4 @@
+# Démonstration finale de l'énoncé : retard de 25 min, G12 indisponible, file à 150
+0       delay TU701 25
+300     gate G12 down
+600     queue 150

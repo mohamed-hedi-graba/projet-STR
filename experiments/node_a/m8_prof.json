@@ -1,0 +1,6 @@
+{
+  "event_to_decision_ms": {"count": 2, "mean": 2.2337, "p50": 0.4525, "p99": 4.0150, "max": 4.0150},
+  "first_event_to_last_decision_ms": 300.540,
+  "decisions_received": 2, "decisions_applied": 2, "decisions_dropped": 0,
+  "gate_conflicts": 0, "bus_trips": 2, "bus_timeouts": 0
+}

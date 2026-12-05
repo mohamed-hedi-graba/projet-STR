@@ -1,0 +1,12 @@
+# Surcharge (M8) : trois vols retardés au même instant, porte fermée, file à 150,
+# puis les mêmes événements une seconde fois (nombre d'événements doublé).
+0       delay TU702 8
+0       delay TU703 15
+0       delay TU701 20
+50      gate G12 down
+100     queue 150
+300     delay TU702 60
+300     delay TU703 60
+300     delay TU701 25
+350     gate G18 down
+400     queue 200

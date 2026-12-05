@@ -1,0 +1,12 @@
+{
+  "bench": [
+    {"rate_per_s": 10, "load_factor": 1, "sent": 200, "send_failures": 0, "a_c_b_c_a_ms": {"count": 200, "mean": 5.5467, "p50": 6.7872, "p99": 9.4572, "max": 9.8612}},
+    {"rate_per_s": 100, "load_factor": 10, "sent": 200, "send_failures": 0, "a_c_b_c_a_ms": {"count": 198, "mean": 4.4074, "p50": 4.5755, "p99": 7.9152, "max": 8.2785}},
+    {"rate_per_s": 1000, "load_factor": 100, "sent": 200, "send_failures": 0, "a_c_b_c_a_ms": {"count": 27, "mean": 175.5994, "p50": 169.9498, "p99": 336.5891, "max": 336.5891}},
+    {"rate_per_s": 10000, "load_factor": 1000, "sent": 200, "send_failures": 0, "a_c_b_c_a_ms": {"count": 12, "mean": 215.2235, "p50": 125.2325, "p99": 307.4104, "max": 307.4104}}
+  ],
+  "event_to_decision_ms": {"count": 437, "mean": 21.2949, "p50": 5.0839, "p99": 332.4490, "max": 336.5891},
+  "first_event_to_last_decision_ms": -1.000,
+  "decisions_received": 437, "decisions_applied": 437, "decisions_dropped": 0,
+  "gate_conflicts": 0, "bus_trips": 0, "bus_timeouts": 0
+}

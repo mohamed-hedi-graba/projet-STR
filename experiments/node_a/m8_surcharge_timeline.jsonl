@@ -1,0 +1,39 @@
+{"t_ms":0.756,"tag":"SCÉNARIO","msg":"lecture de scenarios/surcharge.txt"}
+{"t_ms":0.887,"tag":"EVENT","msg":"TU702 retardé de 8 min"}
+{"t_ms":1.193,"tag":"A->C","msg":"A-TU702-0001 FLIGHT_DELAY {\"flight_id\":\"TU702\",\"delay_min\":8,\"connecting_passengers\":24}"}
+{"t_ms":1.243,"tag":"EVENT","msg":"TU703 retardé de 15 min"}
+{"t_ms":1.445,"tag":"A->C","msg":"A-TU703-0002 FLIGHT_DELAY {\"flight_id\":\"TU703\",\"delay_min\":15,\"connecting_passengers\":28}"}
+{"t_ms":1.490,"tag":"EVENT","msg":"TU701 retardé de 20 min"}
+{"t_ms":1.678,"tag":"A->C","msg":"A-TU701-0003 FLIGHT_DELAY {\"flight_id\":\"TU701\",\"delay_min\":20,\"connecting_passengers\":35}"}
+{"t_ms":9.010,"tag":"C->A","msg":"DECISION TU702 : risque 5.4 % LOW, marge +22 min, porte UNCHANGED -, NORMAL_FOLLOW_UP, plan NEW [TU702 retard -> décision : 7.94 ms]"}
+{"t_ms":23.621,"tag":"C->A","msg":"DECISION TU701 : risque 81.7 % CRITICAL, marge -14 min, porte KEEP G12, PRIORITY_PLAN, plan NEW [TU701 retard -> décision : 21.96 ms]"}
+{"t_ms":23.911,"tag":"NOTIF","msg":"passagers en correspondance de TU701 (35) : porte G12, trajet guidé prioritaire"}
+{"t_ms":23.937,"tag":"BUS","msg":"TU701 groupe 1/2 part (4 bus libres)"}
+{"t_ms":23.951,"tag":"BUS","msg":"TU701 groupe 2/2 part (3 bus libres)"}
+{"t_ms":23.941,"tag":"C->A","msg":"DECISION TU703 : risque 47.3 % HIGH, marge +1 min, porte UNCHANGED -, REINFORCED_MONITORING, plan NEW [TU703 retard -> décision : 22.54 ms]"}
+{"t_ms":24.020,"tag":"NOTIF","msg":"passagers en correspondance de TU703 (28) : porte -, surveillance renforcée"}
+{"t_ms":50.864,"tag":"EVENT","msg":"porte G12 indisponible, vol à replacer : TU701 (sémaphore portes = 2)"}
+{"t_ms":51.020,"tag":"A->C","msg":"A-GATE-0004 GATE_UNAVAILABLE {\"gate\":\"G12\"}"}
+{"t_ms":51.367,"tag":"C->A","msg":"DECISION TU701 : risque 81.7 % CRITICAL, marge -14 min, porte REASSIGN G15, PRIORITY_PLAN, plan ACTIVE [porte G12 fermée -> décision : 0.40 ms]"}
+{"t_ms":51.381,"tag":"PORTE","msg":"G15 réservée pour TU701 (sémaphore portes = 1)"}
+{"t_ms":51.387,"tag":"NOTIF","msg":"passagers en correspondance de TU701 (35) : porte G15, trajet guidé prioritaire"}
+{"t_ms":100.861,"tag":"EVENT","msg":"file de sécurité : 150 personnes"}
+{"t_ms":101.039,"tag":"A->C","msg":"A-QUEUE-0005 QUEUE_UPDATE {\"queue_people\":150}"}
+{"t_ms":300.936,"tag":"EVENT","msg":"TU702 retardé de 60 min"}
+{"t_ms":301.257,"tag":"A->C","msg":"A-TU702-0006 FLIGHT_DELAY {\"flight_id\":\"TU702\",\"delay_min\":60,\"connecting_passengers\":24}"}
+{"t_ms":301.319,"tag":"EVENT","msg":"TU703 retardé de 60 min"}
+{"t_ms":301.611,"tag":"A->C","msg":"A-TU703-0007 FLIGHT_DELAY {\"flight_id\":\"TU703\",\"delay_min\":60,\"connecting_passengers\":28}"}
+{"t_ms":301.665,"tag":"EVENT","msg":"TU701 retardé de 25 min"}
+{"t_ms":301.865,"tag":"A->C","msg":"A-TU701-0008 FLIGHT_DELAY {\"flight_id\":\"TU701\",\"delay_min\":25,\"connecting_passengers\":35}"}
+{"t_ms":308.569,"tag":"C->A","msg":"DECISION TU702 : risque 96.9 % CRITICAL, marge -31 min, porte UNCHANGED -, PRIORITY_PLAN, plan ESCALATED [TU702 retard -> décision : 7.47 ms]"}
+{"t_ms":308.834,"tag":"NOTIF","msg":"passagers en correspondance de TU702 (24) : porte -, trajet guidé prioritaire"}
+{"t_ms":308.849,"tag":"BUS","msg":"TU702 groupe 1/2 part (2 bus libres)"}
+{"t_ms":308.923,"tag":"BUS","msg":"TU702 groupe 2/2 part (1 bus libres)"}
+{"t_ms":322.003,"tag":"C->A","msg":"DECISION TU703 : risque 99.0 % CRITICAL, marge -46 min, porte UNCHANGED -, PRIORITY_PLAN, plan ESCALATED [TU703 retard -> décision : 20.54 ms]"}
+{"t_ms":322.198,"tag":"NOTIF","msg":"passagers en correspondance de TU703 (28) : porte -, trajet guidé prioritaire"}
+{"t_ms":322.228,"tag":"BUS","msg":"TU703 groupe 1/2 part (0 bus libres)"}
+{"t_ms":350.938,"tag":"EVENT","msg":"porte G18 indisponible (sémaphore portes = 0)"}
+{"t_ms":351.259,"tag":"A->C","msg":"A-GATE-0009 GATE_UNAVAILABLE {\"gate\":\"G18\"}"}
+{"t_ms":400.900,"tag":"EVENT","msg":"file de sécurité : 200 personnes"}
+{"t_ms":401.255,"tag":"A->C","msg":"A-QUEUE-0010 QUEUE_UPDATE {\"queue_people\":200}"}
+{"t_ms":424.140,"tag":"BUS","msg":"TU703 groupe 2/2 part (1 bus libres)"}
