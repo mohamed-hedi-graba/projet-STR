@@ -17,22 +17,6 @@ Un aéroport simulé reçoit des événements en continu : retards de vols, port
 
 ---
 
-## Sommaire
-
-- [Scénario de référence](#scénario-de-référence)
-- [Architecture](#architecture)
-- [Modèle temps réel](#modèle-temps-réel)
-- [Structure du dépôt](#structure-du-dépôt)
-- [Installation](#installation)
-- [Utilisation](#utilisation)
-- [Protocole de messages](#protocole-de-messages)
-- [Résultats](#résultats)
-- [Avancement](#avancement)
-- [Équipe](#équipe)
-- [Documentation](#documentation)
-
----
-
 ## Scénario de référence
 
 Le vol **TU701** devait arriver à 10 h 20 à la porte G12 ; 35 de ses 240 passagers ont une correspondance à 11 h 15.
@@ -159,53 +143,6 @@ Chaque message est un objet JSON UTF-8 sur **une seule ligne** terminée par `\n
 ```
 
 Niveaux de risque : `NORMAL` (< 0,40), `ELEVATED` (0,40 à 0,75), `CRITICAL` (≥ 0,75). Le contrat complet (erreurs, mode distribué, déduplication) est décrit dans [`node_b_ai/README.md`](node_b_ai/README.md#contrat-tcp-pour-les-nœuds-a-et-c).
-
-## Résultats
-
-**Modèle IA** (jeu de test, 2 400 situations) : régression logistique retenue parmi trois modèles.
-
-| Exactitude | Précision | Rappel | F1 | ROC AUC |
-|---:|---:|---:|---:|---:|
-| 93,8 % | 89,9 % | 90,1 % | 90,0 % | 0,984 |
-
-**Temps de réponse de l'IA**, comparés à la deadline de 200 ms de T3 :
-
-| Mesure | Moyenne | p99 |
-|---|---:|---:|
-| Inférence locale sur B | 0,62 ms | 1,12 ms |
-| Aller-retour TCP C ↔ B | 0,72 ms | 1,00 ms |
-
-Les résultats d'ordonnancement (RM/DM/EDF), de synchronisation et de bout en bout seront ajoutés au fil de l'intégration. Mesures brutes : [`experiments/`](experiments/).
-
-## Avancement
-
-| Milestone | Contenu | Statut |
-|---|---|:---:|
-| M1 | Cadrage, scénario, architecture, contrat de messages | 🟡 |
-| M2 | Données simulées et modèle IA | ✅ |
-| M3 | Tâches temps réel et threads POSIX | ⏳ |
-| M4 | Sémaphores et accès concurrents (portes, bus) | ⏳ |
-| M5 | Ordonnancement RM, DM et EDF | ⏳ |
-| M6 | Ordonnancement intelligent guidé par l'IA | 🟡 |
-| M7 | Distribution et mesures de communication | ⏳ |
-| M8 | Intégration complète et scénarios de charge | ⏳ |
-
-✅ terminé · 🟡 en partie · ⏳ à faire
-
-## Équipe
-
-| Membre | Responsabilité | Milestones |
-|---|---|---|
-| Personne 1 | IA et données : nœud B | M2, M6 (IA) |
-| Personne 2 | Temps réel et ordonnancement : nœud C | M3, M5, M6 (ordonnancement) |
-| Personne 3 | Concurrence, distribution, intégration : nœud A | M4, M7, M8 |
-
-## Documentation
-
-- [Énoncé du projet](Projet-STR.pdf)
-- [Plan de travail](plan-ai-smart-airport.md)
-- [Nœud B : documentation technique et contrat TCP](node_b_ai/README.md)
-- [Compte rendu IA (Personne 1)](docs/rapport-personne-1.md) · [PDF](docs/rapport-personne-1.pdf)
 
 ---
 
