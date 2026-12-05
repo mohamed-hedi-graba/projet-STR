@@ -1,0 +1,463 @@
+{
+  "split_sizes": {
+    "train": {
+      "rows": 5228342,
+      "atl_rows": 982857,
+      "first_date": "2022-01-01",
+      "last_date": "2024-12-31"
+    },
+    "validation": {
+      "rows": 1792436,
+      "atl_rows": 308795,
+      "first_date": "2025-01-01",
+      "last_date": "2025-12-31"
+    },
+    "test": {
+      "rows": 1366809,
+      "atl_rows": 230475,
+      "first_date": "2026-01-01",
+      "last_date": "2026-09-30"
+    }
+  },
+  "source_filter_counts": [
+    {
+      "split": "test",
+      "hub_rows": 1408479,
+      "cancelled": 35845,
+      "diverted": 5825,
+      "excluded_cancelled_diverted_or_no_takeoff": 41670,
+      "gate_departed_without_takeoff": 1267,
+      "excluded_missing_target_after_operating_filter": 0,
+      "kept": 1366809
+    },
+    {
+      "split": "train",
+      "hub_rows": 5340877,
+      "cancelled": 99157,
+      "diverted": 13378,
+      "excluded_cancelled_diverted_or_no_takeoff": 112535,
+      "gate_departed_without_takeoff": 2479,
+      "excluded_missing_target_after_operating_filter": 0,
+      "kept": 5228342
+    },
+    {
+      "split": "validation",
+      "hub_rows": 1829620,
+      "cancelled": 31928,
+      "diverted": 5256,
+      "excluded_cancelled_diverted_or_no_takeoff": 37184,
+      "gate_departed_without_takeoff": 1149,
+      "excluded_missing_target_after_operating_filter": 0,
+      "kept": 1792436
+    }
+  ],
+  "top_15_feature_importances": [
+    {
+      "feature": "origin",
+      "mean_gain_share_pct": 29.862045561603995,
+      "gain_share_pct_by_quantile": {
+        "p10": 39.52867291869192,
+        "p50": 31.780222948049797,
+        "p90": 18.27724081807027
+      },
+      "total_tree_splits": 18180
+    },
+    {
+      "feature": "origin_recent_avg_dep_delay",
+      "mean_gain_share_pct": 11.615530276423966,
+      "gain_share_pct_by_quantile": {
+        "p10": 1.6497924475824777,
+        "p50": 11.94018425832349,
+        "p90": 21.25661412336593
+      },
+      "total_tree_splits": 944
+    },
+    {
+      "feature": "crs_elapsed_time",
+      "mean_gain_share_pct": 10.270422741566968,
+      "gain_share_pct_by_quantile": {
+        "p10": 24.965551488375002,
+        "p50": 5.524912030348422,
+        "p90": 0.3208047059774783
+      },
+      "total_tree_splits": 3889
+    },
+    {
+      "feature": "op_unique_carrier",
+      "mean_gain_share_pct": 8.95192207314298,
+      "gain_share_pct_by_quantile": {
+        "p10": 6.223772434406332,
+        "p50": 11.099800910843362,
+        "p90": 9.532192874179245
+      },
+      "total_tree_splits": 3403
+    },
+    {
+      "feature": "month",
+      "mean_gain_share_pct": 7.843199857229325,
+      "gain_share_pct_by_quantile": {
+        "p10": 5.246796887053476,
+        "p50": 7.049415046576744,
+        "p90": 11.233387638057753
+      },
+      "total_tree_splits": 3981
+    },
+    {
+      "feature": "crs_arr_hour",
+      "mean_gain_share_pct": 7.486552505418743,
+      "gain_share_pct_by_quantile": {
+        "p10": 3.0742295439054548,
+        "p50": 9.678334697158613,
+        "p90": 9.70709327519216
+      },
+      "total_tree_splits": 1780
+    },
+    {
+      "feature": "carrier_recent_delay_rate",
+      "mean_gain_share_pct": 5.211011083044979,
+      "gain_share_pct_by_quantile": {
+        "p10": 1.0366923900603364,
+        "p50": 4.673935003830921,
+        "p90": 9.92240585524368
+      },
+      "total_tree_splits": 693
+    },
+    {
+      "feature": "dest",
+      "mean_gain_share_pct": 4.929931185232925,
+      "gain_share_pct_by_quantile": {
+        "p10": 3.940741838051403,
+        "p50": 4.992320152519741,
+        "p90": 5.856731565127633
+      },
+      "total_tree_splits": 2850
+    },
+    {
+      "feature": "distance",
+      "mean_gain_share_pct": 4.45679143895901,
+      "gain_share_pct_by_quantile": {
+        "p10": 9.647784196229852,
+        "p50": 3.407440330267548,
+        "p90": 0.31514979037963126
+      },
+      "total_tree_splits": 2170
+    },
+    {
+      "feature": "crs_dep_hour",
+      "mean_gain_share_pct": 3.480826016339242,
+      "gain_share_pct_by_quantile": {
+        "p10": 1.0465906525250848,
+        "p50": 2.735094218056605,
+        "p90": 6.660793178436037
+      },
+      "total_tree_splits": 1522
+    },
+    {
+      "feature": "origin_prev_day_taxi_out",
+      "mean_gain_share_pct": 2.191643730251542,
+      "gain_share_pct_by_quantile": {
+        "p10": 0.6728946356639903,
+        "p50": 2.748166970286934,
+        "p90": 3.1538695848037013
+      },
+      "total_tree_splits": 989
+    },
+    {
+      "feature": "day_of_week",
+      "mean_gain_share_pct": 1.9083307982268403,
+      "gain_share_pct_by_quantile": {
+        "p10": 1.2343787640758286,
+        "p50": 2.3749245932806997,
+        "p90": 2.1156890373239925
+      },
+      "total_tree_splits": 1046
+    },
+    {
+      "feature": "arrivals_scheduled_prev_30m",
+      "mean_gain_share_pct": 0.7696665715077696,
+      "gain_share_pct_by_quantile": {
+        "p10": 0.9835955836677781,
+        "p50": 0.904953054762059,
+        "p90": 0.4204510760934717
+      },
+      "total_tree_splits": 639
+    },
+    {
+      "feature": "is_holiday_window",
+      "mean_gain_share_pct": 0.5423538529457795,
+      "gain_share_pct_by_quantile": {
+        "p10": 0.24860446376347717,
+        "p50": 0.5948535017831703,
+        "p90": 0.7836035932906912
+      },
+      "total_tree_splits": 411
+    },
+    {
+      "feature": "origin_hist_delay_rate",
+      "mean_gain_share_pct": 0.4305348671390516,
+      "gain_share_pct_by_quantile": {
+        "p10": 0.47323984633394967,
+        "p50": 0.4691642356843224,
+        "p90": 0.34920051939888275
+      },
+      "total_tree_splits": 972
+    }
+  ],
+  "models": {
+    "p10": {
+      "path": "models/inbound_predep_p10.txt",
+      "trees": 500
+    },
+    "p50": {
+      "path": "models/inbound_predep_p50.txt",
+      "trees": 500
+    },
+    "p90": {
+      "path": "models/inbound_predep_p90.txt",
+      "trees": 451
+    }
+  },
+  "calibration": {
+    "shrinkage_k": 200.0,
+    "calibration_rows": 1792436,
+    "hub_calibration_rows": {
+      "ATL": 308795,
+      "JFK": 102172,
+      "ORD": 320097,
+      "LAX": 188869,
+      "MIA": 110193,
+      "DFW": 305342,
+      "EWR": 116774,
+      "IAD": 56752,
+      "SFO": 143165,
+      "BOS": 140277
+    },
+    "global_offsets_min": {
+      "p10": -0.7991968236449623,
+      "p50": 0.3020187892772135,
+      "p90": 5.618929213388594
+    },
+    "per_hub_offsets_min": {
+      "ATL": {
+        "p10": -2.0691523218296597,
+        "p50": -1.0023152954647694,
+        "p90": 3.883258426035327
+      },
+      "JFK": {
+        "p10": -2.3048462509209995,
+        "p50": -1.9727869832796376,
+        "p90": 0.7615924080089015
+      },
+      "ORD": {
+        "p10": 1.3824721481641338,
+        "p50": 3.5634405974252723,
+        "p90": 12.51181215467811
+      },
+      "LAX": {
+        "p10": -1.4407012061454814,
+        "p50": -1.1163450724827866,
+        "p90": -2.043766910700389
+      },
+      "MIA": {
+        "p10": -1.2697889486779874,
+        "p50": -1.1781668956978437,
+        "p90": -0.6180653001059211
+      },
+      "DFW": {
+        "p10": -0.18293271737519431,
+        "p50": 0.9383396127699666,
+        "p90": 8.389714855713567
+      },
+      "EWR": {
+        "p10": -0.30936370779436495,
+        "p50": 0.7678447071237463,
+        "p90": 18.822617382787854
+      },
+      "IAD": {
+        "p10": -0.20285501009768325,
+        "p50": 0.28078444237168665,
+        "p90": 1.8205450608557696
+      },
+      "SFO": {
+        "p10": -0.9496198146967615,
+        "p50": -0.4059272549360438,
+        "p90": 1.3520316511461852
+      },
+      "BOS": {
+        "p10": -0.8358592920215393,
+        "p50": 0.0012132731990162479,
+        "p90": 8.232265872710391
+      }
+    },
+    "calibration_window": "full validation (2025)"
+  },
+  "metrics_raw": {
+    "validation": {
+      "global": {
+        "rows": 1792436,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 3.929668974411417,
+          "p50": 13.62963611013829,
+          "p90": 12.550295312380076
+        },
+        "mean_pinball_loss": 10.036533465643261,
+        "p50_mae_minutes": 27.259272220276944,
+        "p50_rmse_minutes": 69.81587707224315,
+        "actual_le_quantile_pct": {
+          "p10": 11.36325090547166,
+          "p50": 49.32042204017326,
+          "p90": 88.478919191536
+        },
+        "p10_p90_interval_coverage_pct": 77.11566828606433
+      },
+      "ATL": {
+        "rows": 308795,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 3.3958447121016233,
+          "p50": 11.729093404334314,
+          "p90": 10.985698181596963
+        },
+        "mean_pinball_loss": 8.703545432677634,
+        "p50_mae_minutes": 23.45818680866838,
+        "p50_rmse_minutes": 60.10478528212541,
+        "actual_le_quantile_pct": {
+          "p10": 14.576984730970386,
+          "p50": 52.64463479007109,
+          "p90": 88.73265434997329
+        },
+        "p10_p90_interval_coverage_pct": 74.1556696190029
+      }
+    },
+    "test": {
+      "global": {
+        "rows": 1366809,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 4.190572534888992,
+          "p50": 14.526263140012034,
+          "p90": 13.403440473725157
+        },
+        "mean_pinball_loss": 10.706758716208727,
+        "p50_mae_minutes": 29.052526280023905,
+        "p50_rmse_minutes": 74.61482047194227,
+        "actual_le_quantile_pct": {
+          "p10": 12.423096423860247,
+          "p50": 49.92906836288026,
+          "p90": 88.71012701847881
+        },
+        "p10_p90_interval_coverage_pct": 76.28703059461857
+      },
+      "ATL": {
+        "rows": 230475,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 3.494286064282439,
+          "p50": 11.883574430079289,
+          "p90": 10.933020945626021
+        },
+        "mean_pinball_loss": 8.77029381332925,
+        "p50_mae_minutes": 23.767148860158326,
+        "p50_rmse_minutes": 59.886033974195456,
+        "actual_le_quantile_pct": {
+          "p10": 16.22431934049246,
+          "p50": 54.68922876667751,
+          "p90": 89.68000867773077
+        },
+        "p10_p90_interval_coverage_pct": 73.45568933723831
+      }
+    }
+  },
+  "metrics_calibrated": {
+    "validation": {
+      "global": {
+        "rows": 1792436,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 3.913272317449086,
+          "p50": 13.595483187303428,
+          "p90": 12.470615860976187
+        },
+        "mean_pinball_loss": 9.993123788576234,
+        "p50_mae_minutes": 27.19096637460755,
+        "p50_rmse_minutes": 69.67413255435837,
+        "actual_le_quantile_pct": {
+          "p10": 10.000524425976716,
+          "p50": 50.001227379945504,
+          "p90": 90.00020084399108
+        },
+        "p10_p90_interval_coverage_pct": 79.99967641801436
+      },
+      "ATL": {
+        "rows": 308795,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 3.3497959226105545,
+          "p50": 11.715750904280743,
+          "p90": 10.961518926118767
+        },
+        "mean_pinball_loss": 8.675688584336688,
+        "p50_mae_minutes": 23.43150180856134,
+        "p50_rmse_minutes": 60.31935196809566,
+        "actual_le_quantile_pct": {
+          "p10": 10.001457277481824,
+          "p50": 50.00145727748182,
+          "p90": 90.0001619197202
+        },
+        "p10_p90_interval_coverage_pct": 79.99870464223838
+      }
+    },
+    "test": {
+      "global": {
+        "rows": 1366809,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 4.170285086166558,
+          "p50": 14.50074443682602,
+          "p90": 13.371438131593159
+        },
+        "mean_pinball_loss": 10.680822551528578,
+        "p50_mae_minutes": 29.001488873652015,
+        "p50_rmse_minutes": 74.44114488057511,
+        "actual_le_quantile_pct": {
+          "p10": 11.12898729815212,
+          "p50": 50.639189528310105,
+          "p90": 90.01572275277672
+        },
+        "p10_p90_interval_coverage_pct": 78.8867354546246
+      },
+      "ATL": {
+        "rows": 230475,
+        "raw_crossing_rows": 0,
+        "raw_crossing_rate_pct": 0.0,
+        "pinball_loss": {
+          "p10": 3.4171820644097024,
+          "p50": 11.849301532336028,
+          "p90": 10.942314330701485
+        },
+        "mean_pinball_loss": 8.736265975815739,
+        "p50_mae_minutes": 23.698603064672017,
+        "p50_rmse_minutes": 60.08611643629051,
+        "actual_le_quantile_pct": {
+          "p10": 11.399501030480529,
+          "p50": 52.11714936544094,
+          "p90": 90.75301008786202
+        },
+        "p10_p90_interval_coverage_pct": 79.3535090573815
+      }
+    }
+  },
+  "target_clip_train": [
+    -60,
+    300
+  ],
+  "clip_nonneg": false
+}

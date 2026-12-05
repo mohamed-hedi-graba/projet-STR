@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.0.0",
+  "config_version": "atl-v1.0.0",
+  "airport_code": "ATL",
+  "airport_name": "Hartsfield-Jackson Atlanta International Airport",
+  "time_zone": "America/New_York",
+  "default_transfer_type": "D2D",
+  "walk_speed_m_per_min": 75.0,
+  "same_node_walk_min": { "p10": 2.5, "p50": 5.0, "p90": 8.5 },
+  "nodes": [
+    { "id": "T", "name": "Concourse T", "node_type": "concourse", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "A", "name": "Concourse A", "node_type": "concourse", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "B", "name": "Concourse B", "node_type": "concourse", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "C", "name": "Concourse C", "node_type": "concourse", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "D", "name": "Concourse D", "node_type": "concourse", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "E", "name": "Concourse E", "node_type": "concourse", "zone": "airside", "has_cbp": true, "cbp_terminal_id": "A171" },
+    { "id": "F", "name": "Concourse F (International)", "node_type": "concourse", "zone": "airside", "has_cbp": true, "cbp_terminal_id": "A174" },
+    { "id": "PT_T", "name": "Plane Train Station T", "node_type": "transit_station", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "PT_A", "name": "Plane Train Station A", "node_type": "transit_station", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "PT_B", "name": "Plane Train Station B", "node_type": "transit_station", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "PT_C", "name": "Plane Train Station C", "node_type": "transit_station", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "PT_D", "name": "Plane Train Station D", "node_type": "transit_station", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "PT_E", "name": "Plane Train Station E", "node_type": "transit_station", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null },
+    { "id": "PT_F", "name": "Plane Train Station F", "node_type": "transit_station", "zone": "airside", "has_cbp": false, "cbp_terminal_id": null }
+  ],
+  "edges": [
+    { "from": "T", "to": "PT_T", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.2, "p50": 1.0, "p90": 2.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "PT_T", "to": "T", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "A", "to": "PT_A", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.2, "p50": 1.0, "p90": 2.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "PT_A", "to": "A", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "B", "to": "PT_B", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.2, "p50": 1.0, "p90": 2.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "PT_B", "to": "B", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "C", "to": "PT_C", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.2, "p50": 1.0, "p90": 2.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "PT_C", "to": "C", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "D", "to": "PT_D", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.2, "p50": 1.0, "p90": 2.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "PT_D", "to": "D", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "E", "to": "PT_E", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.2, "p50": 1.0, "p90": 2.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "PT_E", "to": "E", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "F", "to": "PT_F", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.2, "p50": 1.0, "p90": 2.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+    { "from": "PT_F", "to": "F", "mode": "walk", "zone": "airside", "distance_m": 150, "ride_min": 0.0, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 1.0, "p50": 2.0, "p90": 3.5 } },
+
+    { "from": "PT_T", "to": "PT_A", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_A", "to": "PT_T", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_A", "to": "PT_B", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_B", "to": "PT_A", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_B", "to": "PT_C", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_C", "to": "PT_B", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_C", "to": "PT_D", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_D", "to": "PT_C", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_D", "to": "PT_E", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_E", "to": "PT_D", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_E", "to": "PT_F", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } },
+    { "from": "PT_F", "to": "PT_E", "mode": "automated_people_mover", "zone": "airside", "distance_m": 0, "ride_min": 1.5, "wait_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 }, "walk_buffer_min": { "p10": 0.0, "p50": 0.0, "p90": 0.0 } }
+  ],
+  "operational_stages": {
+    "deplane_min": { "p10": 4.0, "p50": 8.0, "p90": 14.0 },
+    "cbp_hall_walk_min": { "p10": 2.0, "p50": 4.0, "p90": 7.0 },
+    "baggage_recheck_min": { "p10": 8.0, "p50": 14.0, "p90": 24.0 },
+    "tsa_recheck_min": { "p10": 5.0, "p50": 11.0, "p90": 22.0 },
+    "boarding_cutoff_min": {
+      "domestic": 15.0,
+      "international": 20.0
+    }
+  },
+  "transfer_types": {
+    "D2D": {
+      "requires_cbp": false,
+      "requires_bag_recheck": false,
+      "requires_tsa_recheck": false,
+      "outbound_scope": "domestic"
+    },
+    "D2I": {
+      "requires_cbp": false,
+      "requires_bag_recheck": false,
+      "requires_tsa_recheck": false,
+      "outbound_scope": "international"
+    },
+    "I2D": {
+      "requires_cbp": true,
+      "requires_bag_recheck": true,
+      "requires_tsa_recheck": true,
+      "outbound_scope": "domestic"
+    },
+    "I2I": {
+      "requires_cbp": true,
+      "requires_bag_recheck": true,
+      "requires_tsa_recheck": true,
+      "outbound_scope": "international"
+    }
+  },
+  "risk_policy": {
+    "outbound_delay_credit_factor": 1.0,
+    "risk_tiers": [
+      { "name": "LOW", "min_prob_inclusive": 0.0 },
+      { "name": "MODERATE", "min_prob_inclusive": 0.20 },
+      { "name": "HIGH", "min_prob_inclusive": 0.40 },
+      { "name": "CRITICAL", "min_prob_inclusive": 0.75 }
+    ]
+  }
+}
