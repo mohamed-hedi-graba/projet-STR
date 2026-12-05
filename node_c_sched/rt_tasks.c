@@ -14,6 +14,11 @@
  *   porte perdue (T1)       -> ALERTE                   -> T4 réaffecte une porte
  *   nouvelle file (T2)      -> mise à jour de l'attente au contrôle de sécurité
  *
+ * Mode M6 (--m6) : TU702, TU703 et TU701 sont retardés au même instant.
+ *   --priority fixe : T4 traite les décisions dans l'ordre d'arrivée.
+ *   --priority ia   : T4 traite CRITICAL, puis ELEVATED, puis NORMAL (puis risque).
+ *   --t4-work MS    : coût simulé d'une décision (porte, trajet, notification).
+ *
  * Mode réception (--listen PORT, M7) : trajet A -> B -> C de l'énoncé.
  *   RX reçoit RISK_RESULT (de B), GATE_UNAVAILABLE et QUEUE_UPDATE (de A),
  *   une ligne par connexion, et ignore les doublons (même id).
@@ -204,6 +209,7 @@ typedef struct {
     double wait_min;
     double risk;        /* -1 si inconnu */
     char level[16];
+    long seq;           /* ordre d'arrivée dans la file */
     int64_t event_ns;   /* date de l'événement initial (bout en bout) */
     int64_t release_ns; /* activation de la tâche qui reçoit le travail */
 } job_t;
@@ -212,6 +218,8 @@ typedef struct {
 typedef struct {
     job_t items[QCAP];
     int head, count, closed;
+    long next_seq;
+    int ai_order; /* 1 : file triée par l'IA (M6) ; 0 : ordre d'arrivée */
     pthread_mutex_t lock;
     pthread_cond_t ready;
 } queue_t;
@@ -219,17 +227,53 @@ typedef struct {
 #define QUEUE_INIT { .lock = PTHREAD_MUTEX_INITIALIZER, .ready = PTHREAD_COND_INITIALIZER }
 static queue_t q_t3 = QUEUE_INIT, q_t4 = QUEUE_INIT, q_alert = QUEUE_INIT;
 
-/* Déposer un travail = activer la tâche sporadique qui attend sur la file. */
+/* Déposer des travaux = activer la tâche sporadique qui attend sur la file.
+ * Plusieurs travaux déposés ensemble sont activés au même instant. */
+static void queue_push_many(queue_t *q, job_t *jobs, int n)
+{
+    int64_t now = now_ns();
+    pthread_mutex_lock(&q->lock);
+    for (int i = 0; i < n && q->count < QCAP; i++) {
+        jobs[i].release_ns = now;
+        jobs[i].seq = q->next_seq++;
+        q->items[(q->head + q->count) % QCAP] = jobs[i];
+        q->count++;
+    }
+    pthread_cond_broadcast(&q->ready);
+    pthread_mutex_unlock(&q->lock);
+}
+
 static void queue_push(queue_t *q, job_t job)
 {
-    job.release_ns = now_ns();
-    pthread_mutex_lock(&q->lock);
-    if (q->count < QCAP) {
-        q->items[(q->head + q->count) % QCAP] = job;
-        q->count++;
-        pthread_cond_signal(&q->ready);
+    queue_push_many(q, &job, 1);
+}
+
+/* Règle M6 (compte rendu IA, § 6.2). Les décisions de T4 ont toutes la même
+ * priorité temps réel (DM) : l'IA ne départage que des travaux de rang égal.
+ * Ordre IA : CRITICAL > ELEVATED > NORMAL, puis risque le plus élevé, puis arrivée.
+ * Ordre fixe : arrivée seulement. */
+static int goes_before(const queue_t *q, const job_t *a, const job_t *b)
+{
+    if (q->ai_order) {
+        int ra = level_rank(a->level), rb = level_rank(b->level);
+        if (ra != rb) return ra > rb;
+        if (a->risk != b->risk) return a->risk > b->risk;
     }
-    pthread_mutex_unlock(&q->lock);
+    return a->seq < b->seq;
+}
+
+/* Retire le travail prioritaire (appeler avec q->lock, file non vide). */
+static void take(queue_t *q, job_t *job)
+{
+    int best = 0;
+    for (int i = 1; i < q->count; i++)
+        if (goes_before(q, &q->items[(q->head + i) % QCAP], &q->items[(q->head + best) % QCAP]))
+            best = i;
+    *job = q->items[(q->head + best) % QCAP];
+    for (int i = best; i > 0; i--) /* referme le trou en décalant les travaux précédents */
+        q->items[(q->head + i) % QCAP] = q->items[(q->head + i - 1) % QCAP];
+    q->head = (q->head + 1) % QCAP;
+    q->count--;
 }
 
 /* Bloque jusqu'au prochain travail ; renvoie 0 quand la file est fermée et vide. */
@@ -239,11 +283,17 @@ static int queue_pop(queue_t *q, job_t *job)
     while (q->count == 0 && !q->closed)
         pthread_cond_wait(&q->ready, &q->lock);
     int ok = q->count > 0;
-    if (ok) {
-        *job = q->items[q->head];
-        q->head = (q->head + 1) % QCAP;
-        q->count--;
-    }
+    if (ok) take(q, job);
+    pthread_mutex_unlock(&q->lock);
+    return ok;
+}
+
+/* Comme queue_pop, sans attendre : renvoie 0 si la file est vide. */
+static int queue_try_pop(queue_t *q, job_t *job)
+{
+    pthread_mutex_lock(&q->lock);
+    int ok = q->count > 0;
+    if (ok) take(q, job);
     pthread_mutex_unlock(&q->lock);
     return ok;
 }
@@ -271,15 +321,26 @@ typedef struct {
     const char *gate;             /* GATE_UNAVAILABLE */
     int queue_people;             /* QUEUE_UPDATE */
     int done;                     /* lu et écrit par le seul thread qui traite ce type */
+    double wait_min;              /* attente propre au vol ; 0 : attente courante du contrôle */
 } event_t;
 
-static event_t scenario[] = {
-    { 520, FLIGHT_DELAY, "10:05 TU701 retard 20 min", "TU701", 20, 35, NULL, 0, 0 },
-    { 1030, GATE_UNAVAILABLE, "10:06 porte G12 indisponible", "TU701", 0, 0, "G12", 0, 0 },
-    { 1540, QUEUE_UPDATE, "10:07 file de sécurité à 150 personnes", NULL, 0, 0, NULL, 150, 0 },
-    { 2050, FLIGHT_DELAY, "10:08 TU701 retard porté à 25 min", "TU701", 25, 30, NULL, 0, 0 },
+static event_t tu701_story[] = {
+    { 520, FLIGHT_DELAY, "10:05 TU701 retard 20 min", "TU701", 20, 35, NULL, 0, 0, 0 },
+    { 1030, GATE_UNAVAILABLE, "10:06 porte G12 indisponible", "TU701", 0, 0, "G12", 0, 0, 0 },
+    { 1540, QUEUE_UPDATE, "10:07 file de sécurité à 150 personnes", NULL, 0, 0, NULL, 150, 0, 0 },
+    { 2050, FLIGHT_DELAY, "10:08 TU701 retard porté à 25 min", "TU701", 25, 30, NULL, 0, 0, 0 },
 };
-#define NEVENTS (sizeof scenario / sizeof scenario[0])
+
+/* M6 : trois retards détectés au même instant, dans l'ordre TU702, TU703, TU701
+ * (entrées de node_b_ai/scenarios.json). */
+static event_t m6_story[] = {
+    { 520, FLIGHT_DELAY, "TU702 retard 8 min", "TU702", 8, 50, NULL, 0, 0, 15.0 },
+    { 520, FLIGHT_DELAY, "TU703 retard 15 min", "TU703", 15, 40, NULL, 0, 0, 13.5 },
+    { 520, FLIGHT_DELAY, "TU701 retard 20 min", "TU701", 20, 35, NULL, 0, 0, 12.0 },
+};
+
+static event_t *scenario = tu701_story;
+static size_t nevents = sizeof tu701_story / sizeof tu701_story[0];
 
 /* ------------------------------------------------------------------ */
 /* Messages TCP (une ligne JSON par message)                           */
@@ -370,6 +431,8 @@ typedef struct {
     const char *plan;        /* NEW, ACTIVE, ESCALATED, DOWNGRADED */
     char text[200];
     double risk, end_to_end_ms;
+    double response_ms; /* activation de T4 -> décision prise */
+    int order;          /* rang de traitement par T4 (1 = premier) */
     int passengers;
     int notify;    /* 1 si la décision apporte du nouveau */
     int delivered; /* 1 : reçue par A ; 0 : non envoyée ; -1 : A injoignable */
@@ -470,30 +533,33 @@ static void *t1_flights(void *arg)
     for (int64_t release = t0; atomic_load(&running); release += t->period_ms * MS) {
         sleep_until(release);
         int64_t start = now_ns();
-        for (size_t i = 0; i < NEVENTS; i++) {
+        job_t delays[QCAP];
+        int ndelays = 0;
+        for (size_t i = 0; i < nevents; i++) {
             event_t *e = &scenario[i];
             if (e->done || e->kind == QUEUE_UPDATE || start < t0 + e->at_ms * MS) continue;
             e->done = 1;
             job_t job = { .event_ns = t0 + e->at_ms * MS };
             snprintf(job.id, sizeof job.id, "C-%zu-%s", i + 1, e->flight);
             snprintf(job.flight, sizeof job.flight, "%s", e->flight);
-            if (e->kind == FLIGHT_DELAY) {
+            if (e->kind == FLIGHT_DELAY && ndelays < QCAP) {
                 job.delay_min = e->delay_min;
                 job.remaining_min = e->remaining_min;
                 pthread_mutex_lock(&airport.lock);
                 flight_t *f = flight_of(e->flight);
                 job.passengers = f ? f->passengers : 1;
                 job.distance_m = f ? f->distance_m : 0;
-                job.wait_min = airport.security_wait_min;
+                job.wait_min = e->wait_min > 0 ? e->wait_min : airport.security_wait_min;
                 pthread_mutex_unlock(&airport.lock);
                 log_msg("T1", "%s -> active T3", e->label);
-                queue_push(&q_t3, job);
-            } else {
+                delays[ndelays++] = job;
+            } else if (e->kind == GATE_UNAVAILABLE) {
                 snprintf(job.gate, sizeof job.gate, "%s", e->gate);
                 log_msg("T1", "%s -> active ALERTE", e->label);
                 queue_push(&q_alert, job);
             }
         }
+        if (ndelays) queue_push_many(&q_t3, delays, ndelays); /* retards vus au même réveil */
         record(t, release, start, now_ns());
     }
     return NULL;
@@ -509,7 +575,7 @@ static void *t2_queues(void *arg)
         int64_t start = now_ns();
         int people = -1;
         char label[64] = "";
-        for (size_t i = 0; i < NEVENTS; i++) {
+        for (size_t i = 0; i < nevents; i++) {
             event_t *e = &scenario[i];
             if (e->done || e->kind != QUEUE_UPDATE || start < t0 + e->at_ms * MS) continue;
             e->done = 1;
@@ -535,33 +601,40 @@ static void *t2_queues(void *arg)
     return NULL;
 }
 
-/* T3 : à chaque retard, demande le risque au nœud B. */
+/* T3 : à chaque retard, demande le risque au nœud B. Les retards détectés
+ * ensemble sont traités en lot, et leurs résultats arrivent ensemble à T4. */
 static void *t3_predict(void *arg)
 {
     task_t *t = arg;
-    job_t job;
-    while (queue_pop(&q_t3, &job)) {
-        int64_t start = now_ns();
-        int ok = ask_node_b(&job) == 0;
-        if (!ok) {
-            job.risk = -1.0;
-            snprintf(job.level, sizeof job.level, "INCONNU");
+    job_t batch[QCAP];
+    while (queue_pop(&q_t3, &batch[0])) {
+        int n = 1;
+        while (n < QCAP && queue_try_pop(&q_t3, &batch[n])) n++;
+        for (int i = 0; i < n; i++) {
+            job_t *job = &batch[i];
+            int64_t start = now_ns();
+            int ok = ask_node_b(job) == 0;
+            if (!ok) {
+                job->risk = -1.0;
+                snprintf(job->level, sizeof job->level, "INCONNU");
+            }
+            pthread_mutex_lock(&airport.lock);
+            flight_t *f = flight_of(job->flight);
+            if (f) {
+                f->risk = job->risk;
+                snprintf(f->level, sizeof f->level, "%s", job->level);
+            }
+            pthread_mutex_unlock(&airport.lock);
+            int64_t end = now_ns();
+            record(t, job->release_ns, start, end);
+            if (ok)
+                log_msg("T3", "%s : risque %.2f %% (%s), réponse de B en %.3f ms",
+                        job->flight, job->risk * 100, job->level, (end - start) / 1e6);
+            else
+                log_msg("T3", "%s : nœud B injoignable -> T4 décidera sans IA", job->flight);
         }
-        pthread_mutex_lock(&airport.lock);
-        flight_t *f = flight_of(job.flight);
-        if (f) {
-            f->risk = job.risk;
-            snprintf(f->level, sizeof f->level, "%s", job.level);
-        }
-        pthread_mutex_unlock(&airport.lock);
-        int64_t end = now_ns();
-        record(t, job.release_ns, start, end);
-        if (ok)
-            log_msg("T3", "%s : risque %.2f %% (%s), réponse de B en %.3f ms -> active T4",
-                    job.flight, job.risk * 100, job.level, (end - start) / 1e6);
-        else
-            log_msg("T3", "%s : nœud B injoignable -> T4 décide sans IA", job.flight);
-        queue_push(&q_t4, job);
+        if (n > 1) log_msg("T3", "%d résultats transmis ensemble -> active T4", n);
+        queue_push_many(&q_t4, batch, n);
     }
     return NULL;
 }
@@ -597,21 +670,33 @@ static void *alert_task(void *arg)
     return NULL;
 }
 
-static int listen_port; /* 0 : mode scénario ; sinon mode réception A -> B -> C */
+static int listen_port;  /* 0 : mode scénario ; sinon mode réception A -> B -> C */
+static int t4_work_ms;   /* coût simulé d'une décision (recherche de porte, trajet, notification) */
+
+/* Occupe le processeur pendant ms millisecondes. */
+static void busy_work(int ms)
+{
+    int64_t end = now_ns() + ms * MS;
+    while (now_ns() < end) {
+    }
+}
 
 /* T4 : choisit la porte et l'action, puis prévient A si la décision est nouvelle. */
 static void *t4_decide(void *arg)
 {
     task_t *t = arg;
     job_t job;
+    int order = 0;
     while (queue_pop(&q_t4, &job)) {
         int64_t start = now_ns();
         decision_t *d = &decisions[ndecisions < DCAP ? ndecisions++ : DCAP - 1];
+        d->order = ++order;
         snprintf(d->id, sizeof d->id, "%s", job.id);
         snprintf(d->flight, sizeof d->flight, "%s", job.flight);
         snprintf(d->level, sizeof d->level, "%s", job.level);
         d->risk = job.risk;
         decide(&job, d);
+        busy_work(t4_work_ms);
         d->delivered = 0;
         if (a_port && d->notify) {
             d->delivered = send_decision(d) == 0 ? 1 : -1;
@@ -621,9 +706,11 @@ static void *t4_decide(void *arg)
         int64_t end = now_ns();
         record(t, job.release_ns, start, end);
         d->end_to_end_ms = (end - job.event_ns) / 1e6;
+        d->response_ms = (end - job.release_ns) / 1e6;
         const char *sent = !a_port ? "" : d->delivered == 1 ? " -> envoyée à A"
                          : d->delivered == -1 ? " -> nœud A injoignable" : " -> rien de nouveau pour A";
-        log_msg("T4", "DÉCISION %s : %s%s (%s -> décision : %.3f ms)", job.flight, d->text, sent,
+        log_msg("T4", "DÉCISION n°%d %s : %s%s (réponse de T4 : %.3f ms ; %s -> décision : %.3f ms)",
+                d->order, job.flight, d->text, sent, d->response_ms,
                 listen_port ? "réception" : "événement", d->end_to_end_ms);
     }
     return NULL;
@@ -750,8 +837,22 @@ static pthread_t start_task(void *(*fn)(void *), task_t *t)
     return th;
 }
 
+static int m6;               /* 1 : scénario M6 (trois retards simultanés) */
+static const char *priority = "fixe";
+
 static void print_summary(void)
 {
+    if (m6) {
+        printf("\nM6 — ordre %s, coût d'une décision %d ms, deadline de T4 : %d ms\n",
+               priority, t4_work_ms, tasks[T4].deadline_ms);
+        printf("Ordre  Vol    Niveau    Risque   Réponse de T4  Deadline\n");
+        for (int i = 0; i < ndecisions && i < DCAP; i++) {
+            decision_t *d = &decisions[i];
+            printf("%5d  %-5s  %-8s  %5.2f %%  %10.3f ms  %s\n", d->order, d->flight, d->level,
+                   d->risk * 100, d->response_ms,
+                   d->response_ms <= tasks[T4].deadline_ms ? "respectée" : "DÉPASSÉE");
+        }
+    }
     printf("\nTache   T(ms)  D(ms)  Execs  C min    C moy    C max    Reponse max  Latence max  Depass.\n");
     for (int i = 0; i < NTASKS; i++) {
         task_t *t = &tasks[i];
@@ -783,10 +884,11 @@ static int write_json(const char *path, int duration_ms)
         sum += decisions[i].end_to_end_ms;
         if (decisions[i].end_to_end_ms > max) max = decisions[i].end_to_end_ms;
     }
-    fprintf(f, "{\n  \"mode\": \"%s\",\n  \"policy\": \"%s\",\n  \"duration_ms\": %d,\n  \"node_b\": \"%s:%d\",\n",
-            listen_port ? "réception A -> B -> C" : "scénario TU701 interne",
+    fprintf(f, "{\n  \"mode\": \"%s\",\n  \"policy\": \"%s\",\n  \"duration_ms\": %d,\n  \"node_b\": \"%s:%d\",\n"
+               "  \"t4_order\": \"%s\",\n  \"t4_work_ms\": %d,\n",
+            listen_port ? "réception A -> B -> C" : m6 ? "M6 : trois retards simultanés" : "scénario TU701 interne",
             use_fifo ? "SCHED_FIFO (priorités Deadline Monotonic)" : "SCHED_OTHER (ordonnanceur Linux par défaut)",
-            duration_ms, b_host, b_port);
+            duration_ms, b_host, b_port, priority, t4_work_ms);
     if (listen_port)
         fprintf(f, "  \"rx\": {\"port\": %d, \"risk_result\": %ld, \"gate_unavailable\": %ld, "
                    "\"queue_update\": %ld, \"duplicates_ignored\": %ld, \"invalid\": %ld},\n",
@@ -817,11 +919,13 @@ static int write_json(const char *path, int duration_ms)
     fprintf(f, "  ],\n  \"decisions\": [\n");
     for (int i = 0; i < n; i++) {
         decision_t *d = &decisions[i];
-        fprintf(f, "    {\"flight\": \"%s\", \"risk\": %.6f, \"risk_level\": \"%s\", \"gate_action\": \"%s\", "
-                   "\"action\": \"%s\", \"plan\": \"%s\", \"sent_to_a\": %d, \"decision\": \"%s\", "
+        fprintf(f, "    {\"order\": %d, \"flight\": \"%s\", \"risk\": %.6f, \"risk_level\": \"%s\", "
+                   "\"gate_action\": \"%s\", \"action\": \"%s\", \"plan\": \"%s\", \"sent_to_a\": %d, "
+                   "\"decision\": \"%s\", \"t4_response_ms\": %.4f, \"t4_deadline_met\": %s, "
                    "\"%s_to_decision_ms\": %.4f}%s\n",
-                d->flight, d->risk, d->level, d->gate_action, d->action, d->plan, d->delivered,
-                d->text, listen_port ? "reception" : "event", d->end_to_end_ms, i + 1 < n ? "," : "");
+                d->order, d->flight, d->risk, d->level, d->gate_action, d->action, d->plan, d->delivered,
+                d->text, d->response_ms, d->response_ms <= tasks[T4].deadline_ms ? "true" : "false",
+                listen_port ? "reception" : "event", d->end_to_end_ms, i + 1 < n ? "," : "");
     }
     fprintf(f, "  ]\n}\n");
     return fclose(f);
@@ -835,7 +939,8 @@ static void stop(int sig)
 
 static int usage(const char *prog)
 {
-    fprintf(stderr, "usage : %s [--listen PORT] [--a-port PORT] [--a-host IP] [--duration MS]\n"
+    fprintf(stderr, "usage : %s [--m6 | --listen PORT] [--priority fixe|ia] [--t4-work MS]\n"
+                    "          [--a-port PORT] [--a-host IP] [--duration MS]\n"
                     "          [--b-host IP] [--b-port PORT] [--out FICHIER]\n", prog);
     return 2;
 }
@@ -846,8 +951,17 @@ int main(int argc, char **argv)
     const char *out = NULL;
     for (int i = 1; i < argc; i++) {
         const char *opt = argv[i], *val = i + 1 < argc ? argv[i + 1] : NULL;
+        if (strcmp(opt, "--m6") == 0) {
+            m6 = 1;
+            continue;
+        }
         if (!val) return usage(argv[0]);
-        if (strcmp(opt, "--duration") == 0) duration_ms = atoi(val);
+        if (strcmp(opt, "--priority") == 0) {
+            if (strcmp(val, "fixe") != 0 && strcmp(val, "ia") != 0) return usage(argv[0]);
+            priority = val;
+        }
+        else if (strcmp(opt, "--t4-work") == 0) t4_work_ms = atoi(val);
+        else if (strcmp(opt, "--duration") == 0) duration_ms = atoi(val);
         else if (strcmp(opt, "--b-host") == 0) b_host = val;
         else if (strcmp(opt, "--b-port") == 0) b_port = atoi(val);
         else if (strcmp(opt, "--a-host") == 0) a_host = val;
@@ -857,11 +971,19 @@ int main(int argc, char **argv)
         else return usage(argv[0]);
         i++;
     }
+    if (m6 && listen_port) return usage(argv[0]);
+    q_t4.ai_order = strcmp(priority, "ia") == 0;
     if (listen_port) {
         /* Mode A -> B -> C : les événements viennent de A et de B, pas du scénario interne. */
-        for (size_t i = 0; i < NEVENTS; i++) scenario[i].done = 1;
+        nevents = 0;
         if (duration_ms <= 0) duration_ms = 15000;
         if (!out) out = "experiments/node_c_sched/m7_reception.json";
+    } else if (m6) {
+        scenario = m6_story;
+        nevents = sizeof m6_story / sizeof m6_story[0];
+        if (duration_ms < 1500) duration_ms = 1500;
+        if (!out) out = q_t4.ai_order ? "experiments/node_c_sched/m6_ia.json"
+                                      : "experiments/node_c_sched/m6_fixe.json";
     } else {
         if (duration_ms < 2500) duration_ms = 2500; /* le scénario dure environ 2,1 s */
         if (!out) out = "experiments/node_c_sched/m3_threads.json";
@@ -885,7 +1007,10 @@ int main(int argc, char **argv)
         printf("Nœud C — réception A -> B -> C sur le port %d : %s, durée %d ms (Ctrl+C pour arrêter)\n",
                listen_port, sched, duration_ms);
     else
-        printf("Nœud C — M3 : %s, nœud B attendu sur %s:%d, durée %d ms\n", sched, b_host, b_port, duration_ms);
+        printf("Nœud C — %s : %s, nœud B attendu sur %s:%d, durée %d ms\n",
+               m6 ? "M6 (trois retards simultanés)" : "M3", sched, b_host, b_port, duration_ms);
+    printf("File de T4 : ordre %s%s, coût d'une décision %d ms\n", priority,
+           q_t4.ai_order ? " (niveau de risque, puis risque, puis arrivée)" : " (ordre d'arrivée)", t4_work_ms);
     if (a_port) printf("Décisions envoyées au nœud A sur %s:%d\n", a_host, a_port);
     putchar('\n');
 
