@@ -5,8 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
-from node_b_ai.risk_combiner import ProbabilisticRiskCombiner, _split_normal_params
-from node_b_ai.routing import AirportRouter, QuantileTriple
+from node_b.service.risk_combiner import ProbabilisticRiskCombiner, _split_normal_params
+from node_b.service.routing import AirportRouter, QuantileTriple
 
 
 ROOT = Path(__file__).resolve().parent.parent

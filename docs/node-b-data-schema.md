@@ -1,6 +1,6 @@
 # Node B data schema — v1
 
-This specification accompanies the [Node B Master Plan](../real_world_ai_engine_implementation_plan_node_b.md). Phase 1 writes normalized source Parquet and coverage manifests. Phase 2 derives features and splits from those files on Kaggle.
+This specification defines the normalized source Parquet and coverage manifests produced in Phase 1. Phase 2 derives features and splits from those files on Kaggle.
 
 **Hub set:** `ATL`, `JFK`, `ORD`, `LAX`, `MIA`, `DFW`, `EWR`, `IAD`, `SFO`, `BOS`. Training and global evaluation use all 10 hubs. ATL is the v1 deployment and the separate reference holdout slice.
 
@@ -78,8 +78,8 @@ From the repository root, use Python 3.11 or newer on a host with `curl` and out
 
 ```sh
 python -m pip install pandas pyarrow requests 'urllib3>=2'
-python -m node_b_ai.ingest_real_data bts --output /path/to/phase1
-python -m node_b_ai.ingest_real_data cbp --output /path/to/phase1
+python scripts/ingest_real_data.py bts --output /path/to/phase1
+python scripts/ingest_real_data.py cbp --output /path/to/phase1
 ```
 
 Parquet and coverage manifests go under `bts/` and `cbp/`; `checkpoints/` stays on the host and records each verified partition's row count and content hash. Rerun the same command to resume after a source failure.
