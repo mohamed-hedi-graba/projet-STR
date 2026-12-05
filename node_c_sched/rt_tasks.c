@@ -15,11 +15,19 @@
  *
  * Chaque tâche mesure son temps d'exécution, son temps de réponse et sa
  * latence de démarrage, puis le programme écrit un résumé JSON.
+ *
+ * Mode réception (--listen PORT), trajet A -> B -> C de l'énoncé :
+ *   A envoie FLIGHT_DELAY à B, B pousse RISK_RESULT sur le port de C.
+ *   Le thread RX reçoit une ligne par connexion, ignore les doublons (même id)
+ *   et active T4. Le scénario interne et les appels de T3 à B sont désactivés.
  */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
+#include <netinet/in.h>
+#include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <sched.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -170,7 +178,7 @@ typedef struct {
     int64_t release_ns; /* activation de la tâche qui reçoit le travail */
 } job_t;
 
-#define QCAP 16
+#define QCAP 64
 typedef struct {
     job_t items[QCAP];
     int head, count, closed;
@@ -250,12 +258,38 @@ static event_t scenario[] = {
 static const char *b_host = "127.0.0.1";
 static int b_port = 9102;
 
+/* Lit une ligne JSON (jusqu'à '\n', 8192 octets au plus) ; délai fixé par SO_RCVTIMEO. */
+static void read_line(int fd, char *buf, size_t cap)
+{
+    size_t got = 0;
+    buf[0] = '\0';
+    while (got < cap - 1) {
+        ssize_t r = recv(fd, buf + got, cap - 1 - got, 0);
+        if (r <= 0) break;
+        got += r;
+        buf[got] = '\0';
+        if (strchr(buf, '\n')) break;
+    }
+}
+
+/* Extrait vol, risque et niveau d'un RISK_RESULT. B envoie un JSON compact à
+ * clés fixes : une recherche de texte suffit. Renvoie 0 si le message est valide. */
+static int parse_risk_result(const char *line, job_t *job)
+{
+    const char *flight = strstr(line, "\"flight_id\":\"");
+    const char *risk = strstr(line, "\"risk\":");
+    const char *level = strstr(line, "\"risk_level\":\"");
+    if (!strstr(line, "\"type\":\"RISK_RESULT\"") || !flight || !risk || !level) return -1;
+    sscanf(flight + strlen("\"flight_id\":\""), "%15[^\"]", job->flight);
+    job->risk = strtod(risk + strlen("\"risk\":"), NULL);
+    return sscanf(level + strlen("\"risk_level\":\""), "%15[A-Z]", job->level) == 1 ? 0 : -1;
+}
+
 /* Envoie FLIGHT_DELAY à B et lit RISK_RESULT. Renvoie 0 si la réponse est valide. */
 static int ask_node_b(job_t *job)
 {
     static int seq = 0; /* utilisé par T3 seulement */
     char msg[512], reply[8193] = "";
-    size_t got = 0;
 
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
@@ -273,24 +307,10 @@ static int ask_node_b(job_t *job)
         job->passengers, job->remaining_min, job->distance_m, job->wait_min);
 
     if (connect(fd, (struct sockaddr *)&addr, sizeof addr) == 0
-        && send(fd, msg, len, MSG_NOSIGNAL) == len) {
-        while (got < sizeof reply - 1) {
-            ssize_t r = recv(fd, reply + got, sizeof reply - 1 - got, 0);
-            if (r <= 0) break;
-            got += r;
-            reply[got] = '\0';
-            if (strchr(reply, '\n')) break;
-        }
-    }
+        && send(fd, msg, len, MSG_NOSIGNAL) == len)
+        read_line(fd, reply, sizeof reply);
     close(fd);
-
-    /* B renvoie un JSON compact à clés fixes : une recherche de texte suffit. */
-    char *risk = strstr(reply, "\"risk\":");
-    char *level = strstr(reply, "\"risk_level\":\"");
-    if (!strstr(reply, "\"type\":\"RISK_RESULT\"") || !risk || !level) return -1;
-    job->risk = strtod(risk + strlen("\"risk\":"), NULL);
-    sscanf(level + strlen("\"risk_level\":\""), "%15[A-Z]", job->level);
-    return 0;
+    return parse_risk_result(reply, job);
 }
 
 /* ------------------------------------------------------------------ */
@@ -302,7 +322,8 @@ typedef struct {
     double risk, end_to_end_ms;
 } decision_t;
 
-static decision_t decisions[QCAP];
+#define DCAP 256
+static decision_t decisions[DCAP];
 static int ndecisions; /* écrit par T4 seulement */
 
 static void decide(const job_t *job, char *out, size_t n)
@@ -315,10 +336,13 @@ static void decide(const job_t *job, char *out, size_t n)
         if (strcmp(g->owner, job->flight) == 0) current = g;
         else if (!g->unavailable && g->owner[0] == '\0' && !free_gate) free_gate = g;
     }
-    if (current && !current->unavailable) {
+    if (!current) {
+        /* Vol dont la porte n'est pas suivie par C : la porte reste gérée par A. */
+        snprintf(gate_txt, sizeof gate_txt, "porte inchangée");
+    } else if (!current->unavailable) {
         snprintf(gate_txt, sizeof gate_txt, "porte %s conservée", current->name);
     } else if (free_gate) {
-        if (current) current->owner[0] = '\0';
+        current->owner[0] = '\0';
         snprintf(free_gate->owner, sizeof free_gate->owner, "%s", job->flight);
         snprintf(gate_txt, sizeof gate_txt, "nouvelle porte %s réservée", free_gate->name);
     } else {
@@ -414,8 +438,10 @@ static void *t3_predict(void *arg)
         }
         pthread_mutex_lock(&airport.lock);
         flight_t *f = find_flight(job.flight);
-        f->risk = job.risk;
-        snprintf(f->level, sizeof f->level, "%s", job.level);
+        if (f) {
+            f->risk = job.risk;
+            snprintf(f->level, sizeof f->level, "%s", job.level);
+        }
         pthread_mutex_unlock(&airport.lock);
         int64_t end = now_ns();
         record(t, job.release_ns, start, end);
@@ -460,6 +486,8 @@ static void *alert_task(void *arg)
     return NULL;
 }
 
+static int listen_port; /* 0 : mode scénario ; sinon mode réception A -> B -> C */
+
 /* T4 : choisit la porte et l'action selon le niveau de risque. */
 static void *t4_decide(void *arg)
 {
@@ -467,7 +495,7 @@ static void *t4_decide(void *arg)
     job_t job;
     while (queue_pop(&q_t4, &job)) {
         int64_t start = now_ns();
-        decision_t *d = &decisions[ndecisions < QCAP ? ndecisions++ : QCAP - 1];
+        decision_t *d = &decisions[ndecisions < DCAP ? ndecisions++ : DCAP - 1];
         decide(&job, d->text, sizeof d->text);
         int64_t end = now_ns();
         record(t, job.release_ns, start, end);
@@ -475,9 +503,78 @@ static void *t4_decide(void *arg)
         snprintf(d->level, sizeof d->level, "%s", job.level);
         d->risk = job.risk;
         d->end_to_end_ms = (end - job.event_ns) / 1e6;
-        log_msg("T4", "DÉCISION %s : %s (événement -> décision : %.3f ms)",
-                job.flight, d->text, d->end_to_end_ms);
+        log_msg("T4", "DÉCISION %s : %s (%s -> décision : %.3f ms)", job.flight, d->text,
+                listen_port ? "réception" : "événement", d->end_to_end_ms);
     }
+    return NULL;
+}
+
+/* RX : reçoit les RISK_RESULT que B pousse sur le port de C (une ligne par connexion). */
+#define SEEN_CAP 256
+static long rx_received, rx_duplicates, rx_invalid; /* écrits par RX seulement */
+
+static void *rx_task(void *arg)
+{
+    (void)arg;
+    static char seen[SEEN_CAP][129]; /* derniers identifiants reçus, pour ignorer les doublons */
+    int nseen = 0;
+
+    sleep_until(t0); /* démarre avec les autres threads */
+    int srv = socket(AF_INET, SOCK_STREAM, 0);
+    int one = 1;
+    setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(listen_port),
+                                .sin_addr.s_addr = htonl(INADDR_ANY) };
+    if (srv < 0 || bind(srv, (struct sockaddr *)&addr, sizeof addr) < 0 || listen(srv, 32) < 0) {
+        perror("écoute du port de C");
+        atomic_store(&running, 0);
+        return NULL;
+    }
+    log_msg("RX", "en écoute sur le port %d : en attente des RISK_RESULT de B", listen_port);
+
+    while (atomic_load(&running)) {
+        struct pollfd p = { .fd = srv, .events = POLLIN };
+        if (poll(&p, 1, 100) <= 0) continue; /* revérifie running toutes les 100 ms */
+        int fd = accept(srv, NULL, NULL);
+        if (fd < 0) continue;
+        int64_t received = now_ns();
+        struct timeval tv = { 0, 100 * 1000 };
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+        char line[8193], id[129] = "";
+        read_line(fd, line, sizeof line);
+        close(fd);
+
+        job_t job = { .event_ns = received };
+        const char *idp = strstr(line, "\"id\":\"");
+        if (!idp || sscanf(idp + strlen("\"id\":\""), "%128[^\"]", id) != 1
+            || parse_risk_result(line, &job) != 0) {
+            rx_invalid++;
+            log_msg("RX", "message ignoré : RISK_RESULT invalide");
+            continue;
+        }
+        int duplicate = 0;
+        for (int i = 0; i < nseen && i < SEEN_CAP; i++)
+            if (strcmp(seen[i], id) == 0) duplicate = 1;
+        if (duplicate) {
+            rx_duplicates++;
+            log_msg("RX", "%s déjà reçu : doublon ignoré", id);
+            continue;
+        }
+        snprintf(seen[nseen++ % SEEN_CAP], sizeof seen[0], "%s", id);
+        rx_received++;
+
+        pthread_mutex_lock(&airport.lock);
+        flight_t *f = find_flight(job.flight);
+        if (f) {
+            f->risk = job.risk;
+            snprintf(f->level, sizeof f->level, "%s", job.level);
+        }
+        pthread_mutex_unlock(&airport.lock);
+        log_msg("RX", "%s : risque %.2f %% (%s) reçu de B -> active T4",
+                job.flight, job.risk * 100, job.level);
+        queue_push(&q_t4, job);
+    }
+    close(srv);
     return NULL;
 }
 
@@ -524,15 +621,30 @@ static void print_summary(void)
                t->resp_max / 1e6, t->lat_max / 1e6, t->misses);
     }
     printf("(temps en ms ; T = période, D = deadline, C = temps d'exécution)\n");
+    if (listen_port)
+        printf("RX : %ld RISK_RESULT reçus, %ld doublons ignorés, %ld messages invalides\n",
+               rx_received, rx_duplicates, rx_invalid);
 }
 
 static int write_json(const char *path, int duration_ms)
 {
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "{\n  \"policy\": \"%s\",\n  \"duration_ms\": %d,\n  \"node_b\": \"%s:%d\",\n  \"tasks\": [\n",
+    double sum = 0, max = 0;
+    int n = ndecisions < DCAP ? ndecisions : DCAP;
+    for (int i = 0; i < n; i++) {
+        sum += decisions[i].end_to_end_ms;
+        if (decisions[i].end_to_end_ms > max) max = decisions[i].end_to_end_ms;
+    }
+    fprintf(f, "{\n  \"mode\": \"%s\",\n  \"policy\": \"%s\",\n  \"duration_ms\": %d,\n  \"node_b\": \"%s:%d\",\n",
+            listen_port ? "réception A -> B -> C" : "scénario TU701 interne",
             use_fifo ? "SCHED_FIFO (priorités Deadline Monotonic)" : "SCHED_OTHER (ordonnanceur Linux par défaut)",
             duration_ms, b_host, b_port);
+    if (listen_port)
+        fprintf(f, "  \"rx\": {\"port\": %d, \"received\": %ld, \"duplicates_ignored\": %ld, \"invalid\": %ld},\n",
+                listen_port, rx_received, rx_duplicates, rx_invalid);
+    fprintf(f, "  \"%s_to_decision_ms\": {\"count\": %d, \"mean\": %.4f, \"max\": %.4f},\n  \"tasks\": [\n",
+            listen_port ? "reception" : "event", n, n ? sum / n : 0.0, max);
     for (int i = 0; i < NTASKS; i++) {
         task_t *t = &tasks[i];
         double n = t->runs ? (double)t->runs : 1.0;
@@ -552,47 +664,78 @@ static int write_json(const char *path, int duration_ms)
             t->misses, i + 1 < NTASKS ? "," : "");
     }
     fprintf(f, "  ],\n  \"decisions\": [\n");
-    for (int i = 0; i < ndecisions; i++) {
+    for (int i = 0; i < n; i++) {
         decision_t *d = &decisions[i];
         fprintf(f, "    {\"flight\": \"%s\", \"risk\": %.6f, \"risk_level\": \"%s\", \"decision\": \"%s\", "
-                   "\"event_to_decision_ms\": %.4f}%s\n",
-                d->flight, d->risk, d->level, d->text, d->end_to_end_ms, i + 1 < ndecisions ? "," : "");
+                   "\"%s_to_decision_ms\": %.4f}%s\n",
+                d->flight, d->risk, d->level, d->text, listen_port ? "reception" : "event",
+                d->end_to_end_ms, i + 1 < n ? "," : "");
     }
     fprintf(f, "  ]\n}\n");
     return fclose(f);
 }
 
+static void stop(int sig)
+{
+    (void)sig;
+    atomic_store(&running, 0);
+}
+
 int main(int argc, char **argv)
 {
-    int duration_ms = 3000;
-    const char *out = "experiments/node_c_sched/m3_threads.json";
+    int duration_ms = 0;
+    const char *out = NULL;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (strcmp(argv[i], "--duration") == 0) duration_ms = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--b-host") == 0) b_host = argv[i + 1];
         else if (strcmp(argv[i], "--b-port") == 0) b_port = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--listen") == 0) listen_port = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--out") == 0) out = argv[i + 1];
         else {
-            fprintf(stderr, "usage : %s [--duration MS] [--b-host IP] [--b-port PORT] [--out FICHIER]\n", argv[0]);
+            fprintf(stderr, "usage : %s [--listen PORT] [--duration MS] [--b-host IP] [--b-port PORT] "
+                            "[--out FICHIER]\n", argv[0]);
             return 2;
         }
     }
-    if (duration_ms < 2500) duration_ms = 2500; /* le scénario dure environ 2,1 s */
+    if (listen_port) {
+        /* Mode A -> B -> C : les événements viennent de A via B, pas du scénario interne. */
+        for (size_t i = 0; i < NEVENTS; i++) scenario[i].done = 1;
+        if (duration_ms <= 0) duration_ms = 15000;
+        if (!out) out = "experiments/node_c_sched/m7_reception.json";
+    } else {
+        if (duration_ms < 2500) duration_ms = 2500; /* le scénario dure environ 2,1 s */
+        if (!out) out = "experiments/node_c_sched/m3_threads.json";
+    }
+    signal(SIGINT, stop); /* Ctrl+C arrête proprement et écrit les résultats */
+    signal(SIGTERM, stop);
 
     t0 = now_ns() + 20 * MS; /* tous les threads démarrent ensemble à t0 */
-    pthread_t th[NTASKS];
+    pthread_t th[NTASKS], rx;
     th[AL] = start_task(alert_task, &tasks[AL]);
     th[T4] = start_task(t4_decide, &tasks[T4]);
     th[T3] = start_task(t3_predict, &tasks[T3]);
     th[T1] = start_task(t1_flights, &tasks[T1]);
     th[T2] = start_task(t2_queues, &tasks[T2]);
-    printf("Nœud C — M3 : %s, nœud B attendu sur %s:%d, durée %d ms\n\n",
-           use_fifo ? "SCHED_FIFO" : "SCHED_OTHER (SCHED_FIFO demande les droits root)",
-           b_host, b_port, duration_ms);
+    if (listen_port && pthread_create(&rx, NULL, rx_task, NULL) != 0) {
+        perror("pthread_create");
+        return 1;
+    }
+    if (listen_port)
+        printf("Nœud C — réception A -> B -> C sur le port %d : %s, durée %d ms (Ctrl+C pour arrêter)\n\n",
+               listen_port, use_fifo ? "SCHED_FIFO" : "SCHED_OTHER (SCHED_FIFO demande les droits root)",
+               duration_ms);
+    else
+        printf("Nœud C — M3 : %s, nœud B attendu sur %s:%d, durée %d ms\n\n",
+               use_fifo ? "SCHED_FIFO" : "SCHED_OTHER (SCHED_FIFO demande les droits root)",
+               b_host, b_port, duration_ms);
 
-    sleep_until(t0 + duration_ms * MS);
+    int64_t end = t0 + duration_ms * MS;
+    while (atomic_load(&running) && now_ns() < end)
+        sleep_until(now_ns() + 20 * MS < end ? now_ns() + 20 * MS : end);
     atomic_store(&running, 0);
     pthread_join(th[T1], NULL);
     pthread_join(th[T2], NULL);
+    if (listen_port) pthread_join(rx, NULL);
     queue_close(&q_t3);
     queue_close(&q_alert);
     pthread_join(th[T3], NULL);
