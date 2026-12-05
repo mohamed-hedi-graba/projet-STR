@@ -1,0 +1,919 @@
+{
+  "studies": {
+    "exemple": {
+      "title": "Exemple de l'énoncé",
+      "tasks": [
+        {
+          "name": "T1",
+          "c": 5,
+          "t": 20,
+          "d": 20
+        },
+        {
+          "name": "T2",
+          "c": 10,
+          "t": 50,
+          "d": 50
+        },
+        {
+          "name": "T3",
+          "c": 20,
+          "t": 100,
+          "d": 100
+        }
+      ],
+      "utilization": 0.65,
+      "rm_bound": 0.7798,
+      "horizon_ms": 100,
+      "response_time_analysis": {
+        "RM": {
+          "T1": {
+            "R": 5,
+            "ok": true
+          },
+          "T2": {
+            "R": 15,
+            "ok": true
+          },
+          "T3": {
+            "R": 40,
+            "ok": true
+          }
+        },
+        "DM": {
+          "T1": {
+            "R": 5,
+            "ok": true
+          },
+          "T2": {
+            "R": 15,
+            "ok": true
+          },
+          "T3": {
+            "R": 40,
+            "ok": true
+          }
+        }
+      },
+      "simulation": {
+        "RM": {
+          "stats": {
+            "T1": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 5
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 15
+            },
+            "T3": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 40
+            }
+          },
+          "misses": []
+        },
+        "DM": {
+          "stats": {
+            "T1": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 5
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 15
+            },
+            "T3": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 40
+            }
+          },
+          "misses": []
+        },
+        "EDF": {
+          "stats": {
+            "T1": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 5
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 15
+            },
+            "T3": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 40
+            }
+          },
+          "misses": []
+        }
+      },
+      "gantt": "gantt/exemple.svg"
+    },
+    "aeroport": {
+      "title": "Tâches du nœud C",
+      "tasks": [
+        {
+          "name": "T1",
+          "c": 20,
+          "t": 100,
+          "d": 100
+        },
+        {
+          "name": "T4",
+          "c": 15,
+          "t": 200,
+          "d": 100
+        },
+        {
+          "name": "T3",
+          "c": 30,
+          "t": 250,
+          "d": 200
+        },
+        {
+          "name": "T2",
+          "c": 40,
+          "t": 500,
+          "d": 500
+        },
+        {
+          "name": "ALERTE",
+          "c": 10,
+          "t": 1000,
+          "d": 50
+        }
+      ],
+      "utilization": 0.485,
+      "rm_bound": 0.7435,
+      "horizon_ms": 1000,
+      "response_time_analysis": {
+        "RM": {
+          "T1": {
+            "R": 20,
+            "ok": true
+          },
+          "T4": {
+            "R": 35,
+            "ok": true
+          },
+          "T3": {
+            "R": 65,
+            "ok": true
+          },
+          "T2": {
+            "R": 125,
+            "ok": true
+          },
+          "ALERTE": {
+            "R": 135,
+            "ok": false
+          }
+        },
+        "DM": {
+          "ALERTE": {
+            "R": 10,
+            "ok": true
+          },
+          "T1": {
+            "R": 30,
+            "ok": true
+          },
+          "T4": {
+            "R": 45,
+            "ok": true
+          },
+          "T3": {
+            "R": 75,
+            "ok": true
+          },
+          "T2": {
+            "R": 135,
+            "ok": true
+          }
+        }
+      },
+      "simulation": {
+        "RM": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 20
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 35
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 65
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 125
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 1,
+              "worst_response": 135
+            }
+          },
+          "misses": [
+            {
+              "task": "ALERTE",
+              "release": 0,
+              "deadline": 50
+            }
+          ]
+        },
+        "DM": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 30
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 45
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 75
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 135
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 10
+            }
+          },
+          "misses": []
+        },
+        "EDF": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 30
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 45
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 75
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 135
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 10
+            }
+          },
+          "misses": []
+        }
+      },
+      "gantt": "gantt/aeroport.svg"
+    },
+    "edf_vs_rm": {
+      "title": "Deux tâches, charge élevée",
+      "tasks": [
+        {
+          "name": "T1",
+          "c": 2,
+          "t": 5,
+          "d": 5
+        },
+        {
+          "name": "T2",
+          "c": 4,
+          "t": 7,
+          "d": 7
+        }
+      ],
+      "utilization": 0.9714,
+      "rm_bound": 0.8284,
+      "horizon_ms": 35,
+      "response_time_analysis": {
+        "RM": {
+          "T1": {
+            "R": 2,
+            "ok": true
+          },
+          "T2": {
+            "R": 8,
+            "ok": false
+          }
+        },
+        "DM": {
+          "T1": {
+            "R": 2,
+            "ok": true
+          },
+          "T2": {
+            "R": 8,
+            "ok": false
+          }
+        }
+      },
+      "simulation": {
+        "RM": {
+          "stats": {
+            "T1": {
+              "jobs": 7,
+              "misses": 0,
+              "worst_response": 2
+            },
+            "T2": {
+              "jobs": 5,
+              "misses": 1,
+              "worst_response": 8
+            }
+          },
+          "misses": [
+            {
+              "task": "T2",
+              "release": 0,
+              "deadline": 7
+            }
+          ]
+        },
+        "DM": {
+          "stats": {
+            "T1": {
+              "jobs": 7,
+              "misses": 0,
+              "worst_response": 2
+            },
+            "T2": {
+              "jobs": 5,
+              "misses": 1,
+              "worst_response": 8
+            }
+          },
+          "misses": [
+            {
+              "task": "T2",
+              "release": 0,
+              "deadline": 7
+            }
+          ]
+        },
+        "EDF": {
+          "stats": {
+            "T1": {
+              "jobs": 7,
+              "misses": 0,
+              "worst_response": 4
+            },
+            "T2": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 6
+            }
+          },
+          "misses": []
+        }
+      },
+      "gantt": "gantt/edf_vs_rm.svg"
+    },
+    "charge_090": {
+      "title": "Tâches du nœud C, charge ≈ 0,90",
+      "tasks": [
+        {
+          "name": "T1",
+          "c": 37,
+          "t": 100,
+          "d": 100
+        },
+        {
+          "name": "T4",
+          "c": 28,
+          "t": 200,
+          "d": 100
+        },
+        {
+          "name": "T3",
+          "c": 56,
+          "t": 250,
+          "d": 200
+        },
+        {
+          "name": "T2",
+          "c": 74,
+          "t": 500,
+          "d": 500
+        },
+        {
+          "name": "ALERTE",
+          "c": 19,
+          "t": 1000,
+          "d": 50
+        }
+      ],
+      "utilization": 0.901,
+      "rm_bound": 0.7435,
+      "horizon_ms": 1000,
+      "response_time_analysis": {
+        "RM": {
+          "T1": {
+            "R": 37,
+            "ok": true
+          },
+          "T4": {
+            "R": 65,
+            "ok": true
+          },
+          "T3": {
+            "R": 158,
+            "ok": true
+          },
+          "T2": {
+            "R": 390,
+            "ok": true
+          },
+          "ALERTE": {
+            "R": 474,
+            "ok": false
+          }
+        },
+        "DM": {
+          "ALERTE": {
+            "R": 19,
+            "ok": true
+          },
+          "T1": {
+            "R": 56,
+            "ok": true
+          },
+          "T4": {
+            "R": 84,
+            "ok": true
+          },
+          "T3": {
+            "R": 177,
+            "ok": true
+          },
+          "T2": {
+            "R": 474,
+            "ok": true
+          }
+        }
+      },
+      "simulation": {
+        "RM": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 37
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 65
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 158
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 390
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 1,
+              "worst_response": 474
+            }
+          },
+          "misses": [
+            {
+              "task": "ALERTE",
+              "release": 0,
+              "deadline": 50
+            }
+          ]
+        },
+        "DM": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 56
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 84
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 177
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 474
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 19
+            }
+          },
+          "misses": []
+        },
+        "EDF": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 56
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 84
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 177
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 474
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 19
+            }
+          },
+          "misses": []
+        }
+      },
+      "gantt": "gantt/charge_090.svg"
+    },
+    "charge_095": {
+      "title": "Tâches du nœud C, charge ≈ 0,95",
+      "tasks": [
+        {
+          "name": "T1",
+          "c": 39,
+          "t": 100,
+          "d": 100
+        },
+        {
+          "name": "T4",
+          "c": 29,
+          "t": 200,
+          "d": 100
+        },
+        {
+          "name": "T3",
+          "c": 59,
+          "t": 250,
+          "d": 200
+        },
+        {
+          "name": "T2",
+          "c": 78,
+          "t": 500,
+          "d": 500
+        },
+        {
+          "name": "ALERTE",
+          "c": 20,
+          "t": 1000,
+          "d": 50
+        }
+      ],
+      "utilization": 0.947,
+      "rm_bound": 0.7435,
+      "horizon_ms": 1000,
+      "response_time_analysis": {
+        "RM": {
+          "T1": {
+            "R": 39,
+            "ok": true
+          },
+          "T4": {
+            "R": 68,
+            "ok": true
+          },
+          "T3": {
+            "R": 166,
+            "ok": true
+          },
+          "T2": {
+            "R": 478,
+            "ok": true
+          },
+          "ALERTE": {
+            "R": 498,
+            "ok": false
+          }
+        },
+        "DM": {
+          "ALERTE": {
+            "R": 20,
+            "ok": true
+          },
+          "T1": {
+            "R": 59,
+            "ok": true
+          },
+          "T4": {
+            "R": 88,
+            "ok": true
+          },
+          "T3": {
+            "R": 186,
+            "ok": true
+          },
+          "T2": {
+            "R": 498,
+            "ok": true
+          }
+        }
+      },
+      "simulation": {
+        "RM": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 39
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 68
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 166
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 478
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 1,
+              "worst_response": 498
+            }
+          },
+          "misses": [
+            {
+              "task": "ALERTE",
+              "release": 0,
+              "deadline": 50
+            }
+          ]
+        },
+        "DM": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 59
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 88
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 186
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 498
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 20
+            }
+          },
+          "misses": []
+        },
+        "EDF": {
+          "stats": {
+            "T1": {
+              "jobs": 10,
+              "misses": 0,
+              "worst_response": 59
+            },
+            "T4": {
+              "jobs": 5,
+              "misses": 0,
+              "worst_response": 88
+            },
+            "T3": {
+              "jobs": 4,
+              "misses": 0,
+              "worst_response": 186
+            },
+            "T2": {
+              "jobs": 2,
+              "misses": 0,
+              "worst_response": 498
+            },
+            "ALERTE": {
+              "jobs": 1,
+              "misses": 0,
+              "worst_response": 20
+            }
+          },
+          "misses": []
+        }
+      },
+      "gantt": "gantt/charge_095.svg"
+    }
+  },
+  "load_sweep": [
+    {
+      "target": 0.5,
+      "utilization": 0.501,
+      "c_ms": {
+        "T1": 21,
+        "T4": 15,
+        "T3": 31,
+        "T2": 41,
+        "ALERTE": 10
+      },
+      "RM": {
+        "ALERTE": 1
+      },
+      "DM": {},
+      "EDF": {}
+    },
+    {
+      "target": 0.6,
+      "utilization": 0.603,
+      "c_ms": {
+        "T1": 25,
+        "T4": 19,
+        "T3": 37,
+        "T2": 49,
+        "ALERTE": 12
+      },
+      "RM": {
+        "ALERTE": 1
+      },
+      "DM": {},
+      "EDF": {}
+    },
+    {
+      "target": 0.7,
+      "utilization": 0.702,
+      "c_ms": {
+        "T1": 29,
+        "T4": 22,
+        "T3": 43,
+        "T2": 58,
+        "ALERTE": 14
+      },
+      "RM": {
+        "ALERTE": 1
+      },
+      "DM": {},
+      "EDF": {}
+    },
+    {
+      "target": 0.8,
+      "utilization": 0.799,
+      "c_ms": {
+        "T1": 33,
+        "T4": 25,
+        "T3": 49,
+        "T2": 66,
+        "ALERTE": 16
+      },
+      "RM": {
+        "ALERTE": 1
+      },
+      "DM": {},
+      "EDF": {}
+    },
+    {
+      "target": 0.9,
+      "utilization": 0.901,
+      "c_ms": {
+        "T1": 37,
+        "T4": 28,
+        "T3": 56,
+        "T2": 74,
+        "ALERTE": 19
+      },
+      "RM": {
+        "ALERTE": 1
+      },
+      "DM": {},
+      "EDF": {}
+    },
+    {
+      "target": 0.95,
+      "utilization": 0.947,
+      "c_ms": {
+        "T1": 39,
+        "T4": 29,
+        "T3": 59,
+        "T2": 78,
+        "ALERTE": 20
+      },
+      "RM": {
+        "ALERTE": 1
+      },
+      "DM": {},
+      "EDF": {}
+    },
+    {
+      "target": 1.0,
+      "utilization": 0.998,
+      "c_ms": {
+        "T1": 41,
+        "T4": 31,
+        "T3": 62,
+        "T2": 82,
+        "ALERTE": 21
+      },
+      "RM": {
+        "T2": 1,
+        "ALERTE": 1
+      },
+      "DM": {
+        "T2": 1
+      },
+      "EDF": {
+        "T2": 1
+      }
+    },
+    {
+      "target": 1.1,
+      "utilization": 1.097,
+      "c_ms": {
+        "T1": 45,
+        "T4": 34,
+        "T3": 68,
+        "T2": 91,
+        "ALERTE": 23
+      },
+      "RM": {
+        "T2": 2,
+        "ALERTE": 1
+      },
+      "DM": {
+        "T4": 1,
+        "T3": 2,
+        "T2": 2
+      },
+      "EDF": {
+        "T1": 3,
+        "T4": 2,
+        "T3": 3,
+        "T2": 2
+      }
+    }
+  ]
+}

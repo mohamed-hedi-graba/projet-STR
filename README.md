@@ -128,6 +128,12 @@ python -m node_b_ai.train --repetitions 3000
 make -C node_c_sched run    # compile et rejoue le scénario TU701 avec les threads T1–T4 et l'alerte
 ```
 
+**Nœud C : simulateur RM / DM / EDF** (Python standard, aucune dépendance)
+
+```bash
+python node_c_sched/scheduler_sim.py    # tableaux, montée en charge et diagrammes de Gantt SVG
+```
+
 Détails et mesures : [`node_c_sched/README.md`](node_c_sched/README.md).
 
 ## Protocole de messages
