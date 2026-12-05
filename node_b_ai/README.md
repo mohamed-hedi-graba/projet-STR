@@ -1,6 +1,6 @@
 # Nœud B — AI Predictor (Personne 1)
 
-Prédiction du risque de correspondance manquée, du générateur de données au service d'inférence TCP. Cette contribution couvre M2 et la partie IA de M6 du [plan de travail](../plan-ai-smart-airport.md).
+Prédiction du risque de correspondance manquée, du générateur de données au service d'inférence TCP. Cette contribution couvre M2 et la partie IA de M6 du [plan de travail](../docs/plan-ai-smart-airport.md).
 
 | Livrable | Fichier |
 |---|---|

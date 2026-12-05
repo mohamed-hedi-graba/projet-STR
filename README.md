@@ -71,9 +71,7 @@ projet-STR/
 ├── node_c_sched/             # Nœud C : threads T1–T4, ordonnancement RM/DM/EDF
 ├── node_a/                   # Nœud A : vols, portes, bus, sémaphores               (à venir)
 ├── experiments/              # Mesures brutes (JSON) par nœud
-├── docs/                     # Comptes rendus (Markdown et PDF)
-├── Projet-STR.pdf            # Énoncé du projet
-├── plan-ai-smart-airport.md  # Plan de travail et répartition
+├── docs/                     # Énoncé (Projet-STR.pdf), plan de travail, comptes rendus
 └── requirements.txt          # Dépendances Python (versions figées)
 ```
 
