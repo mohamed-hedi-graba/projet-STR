@@ -68,7 +68,7 @@ Les tâches sont étudiées sous **Rate Monotonic**, **Deadline Monotonic** et *
 ```
 projet-STR/
 ├── node_b_ai/                # Nœud B : générateur de données, entraînement, modèle, serveur TCP
-├── node_c_sched/             # Nœud C : threads T1–T4, ordonnancement RM/DM/EDF   (à venir)
+├── node_c_sched/             # Nœud C : threads T1–T4, ordonnancement RM/DM/EDF
 ├── node_a/                   # Nœud A : vols, portes, bus, sémaphores               (à venir)
 ├── experiments/              # Mesures brutes (JSON) par nœud
 ├── docs/                     # Comptes rendus (Markdown et PDF)
@@ -122,7 +122,13 @@ python -m node_b_ai.generate_data --rows 12000 --seed 701
 python -m node_b_ai.train --repetitions 3000
 ```
 
-Les instructions de compilation et de lancement des nœuds A et C seront ajoutées avec leur code, ainsi qu'un script de démonstration unique lançant les trois nœuds.
+**Nœud C : tâches temps réel** (Linux ou WSL, nœud B démarré)
+
+```bash
+make -C node_c_sched run    # compile et rejoue le scénario TU701 avec les threads T1–T4 et l'alerte
+```
+
+Détails et mesures : [`node_c_sched/README.md`](node_c_sched/README.md).
 
 ## Protocole de messages
 

@@ -1,0 +1,17 @@
+{
+  "policy": "SCHED_OTHER (ordonnanceur Linux par défaut)",
+  "duration_ms": 3000,
+  "node_b": "127.0.0.1:9102",
+  "tasks": [
+    {"name": "T1", "role": "Surveillance des vols", "type": "périodique", "criticality": "haute", "period_ms": 100, "deadline_ms": 100, "priority": 80, "runs": 31, "exec_ms": {"min": 0.0001, "mean": 0.0055, "max": 0.0565}, "response_ms": {"mean": 0.0587, "max": 0.1063}, "start_latency_ms": {"min": 0.0156, "max": 0.1061}, "jitter_ms": 0.0904, "deadline_misses": 0},
+    {"name": "T2", "role": "Surveillance des files passagers", "type": "périodique", "criticality": "moyenne", "period_ms": 500, "deadline_ms": 500, "priority": 60, "runs": 7, "exec_ms": {"min": 0.0002, "mean": 0.0058, "max": 0.0391}, "response_ms": {"mean": 0.0599, "max": 0.1231}, "start_latency_ms": {"min": 0.0295, "max": 0.0840}, "jitter_ms": 0.0545, "deadline_misses": 0},
+    {"name": "T3", "role": "Prédiction IA (appel du nœud B)", "type": "sporadique", "criticality": "haute", "period_ms": null, "deadline_ms": 200, "priority": 70, "runs": 2, "exec_ms": {"min": 1.7724, "mean": 1.8497, "max": 1.9270}, "response_ms": {"mean": 1.9278, "max": 1.9764}, "start_latency_ms": {"min": 0.0494, "max": 0.1068}, "jitter_ms": 0.0574, "deadline_misses": 0},
+    {"name": "T4", "role": "Décision et gestion des ressources", "type": "sporadique", "criticality": "haute", "period_ms": null, "deadline_ms": 100, "priority": 79, "runs": 3, "exec_ms": {"min": 0.0011, "mean": 0.0013, "max": 0.0015}, "response_ms": {"mean": 0.0395, "max": 0.0505}, "start_latency_ms": {"min": 0.0297, "max": 0.0491}, "jitter_ms": 0.0193, "deadline_misses": 0},
+    {"name": "ALERTE", "role": "Alerte critique (porte indisponible)", "type": "sporadique", "criticality": "critique", "period_ms": null, "deadline_ms": 50, "priority": 90, "runs": 1, "exec_ms": {"min": 0.0013, "mean": 0.0013, "max": 0.0013}, "response_ms": {"mean": 0.0476, "max": 0.0476}, "start_latency_ms": {"min": 0.0463, "max": 0.0463}, "jitter_ms": 0.0000, "deadline_misses": 0}
+  ],
+  "decisions": [
+    {"flight": "TU701", "risk": 0.889897, "risk_level": "CRITICAL", "decision": "porte G12 conservée ; plan prioritaire : trajet guidé et notification immédiate", "event_to_decision_ms": 82.0977},
+    {"flight": "TU701", "risk": 0.889897, "risk_level": "CRITICAL", "decision": "nouvelle porte G15 réservée ; plan prioritaire : trajet guidé et notification immédiate", "event_to_decision_ms": 70.1864},
+    {"flight": "TU701", "risk": 0.988090, "risk_level": "CRITICAL", "decision": "porte G15 conservée ; plan prioritaire : trajet guidé et notification immédiate", "event_to_decision_ms": 52.0204}
+  ]
+}
