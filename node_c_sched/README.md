@@ -89,7 +89,7 @@ La porte change seulement si la porte du vol est fermée : T4 réserve alors la 
 | `LOW` (< 0,20) | Suivi normal |
 | Pas de réponse de B | Traitement prioritaire par prudence |
 
-T4 garde le plan en cours de chaque vol. Un nouveau niveau démarre, renforce ou allège le plan ; le même niveau laisse le plan actif. A n'est prévenu que si quelque chose change : nouveau plan, nouveau niveau ou nouvelle porte.
+T4 garde le plan en cours de chaque vol. Un nouveau niveau démarre, renforce ou allège le plan ; le même niveau laisse le plan actif. A n'est prévenu que si quelque chose change : nouveau plan, nouveau niveau, nouvelle porte ou risque qui varie d'au moins 0,5 point.
 
 ## Messages échangés avec le nœud A
 
@@ -192,8 +192,8 @@ Essai avec un nœud A simulé : trois retards de TU701, TU702 et TU703 répété
 |---|---|
 | Messages acceptés | 12 `FLIGHT_DELAY`, 1 `GATE_UNAVAILABLE`, 1 `QUEUE_UPDATE` |
 | Doublon et message invalide | Ignorés tous les deux |
-| Décisions envoyées à A | 6 sur 13 décisions, aucun échec d'envoi |
-| Réception → décision | 2,5 ms en moyenne, 3,4 ms au maximum, appel au nœud B compris |
+| Décisions envoyées à A | 7 sur 13 décisions, aucun échec d'envoi |
+| Réception → décision | 2,4 ms en moyenne, 3,7 ms au maximum, appel au nœud B compris |
 | Deadlines manquées | 0 |
 
-Les 7 décisions non envoyées répétaient un plan déjà actif. Quand A a signalé la fermeture de G12, C a réservé G15 pour TU701 et l'a annoncé à A. AF682, décrit par A, est classé `HIGH` (65,65 %, marge médiane de -9 min) ; XX999, que ni A ni C ne décrivent, reçoit un traitement prioritaire par prudence. Décisions reçues par A : [`m7_decisions_recues_par_A.jsonl`](../experiments/node_c_sched/m7_decisions_recues_par_A.jsonl).
+Les 6 décisions non envoyées répétaient un plan déjà actif, avec le même risque. Quand A a signalé la fermeture de G12, C a réservé G15 pour TU701 et l'a annoncé à A. Quand le retard de TU701 est passé à 25 min, C a envoyé le nouveau risque (88,42 %) même si le plan restait le même. AF682, décrit par A, est classé `HIGH` (65,65 %, marge médiane de -9 min) ; XX999, que ni A ni C ne décrivent, reçoit un traitement prioritaire par prudence. Décisions reçues par A : [`m7_decisions_recues_par_A.jsonl`](../experiments/node_c_sched/m7_decisions_recues_par_A.jsonl).

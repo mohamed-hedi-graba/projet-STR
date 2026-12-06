@@ -160,6 +160,7 @@ typedef struct {
     double slack_p50; /* dernière marge médiane prévue par B (min), NAN si inconnue */
     char level[16];  /* dernier niveau connu : LOW, MODERATE, HIGH, CRITICAL */
     char plan[16];   /* niveau du plan en cours, "" si aucun plan */
+    double sent_risk; /* dernier risque annoncé au nœud A, -1 si aucun */
     /* Correspondance à ATL décrite pour le nœud B (requête PREDICT, vols simulés). */
     const char *transfer_type, *arr_concourse, *dep_concourse;
     int layover_min;
@@ -177,7 +178,7 @@ typedef struct {
 #define SCENARIO_DOW 6
 
 #define FLIGHT(i, pax, tt, arr, dep, lay, org, odist, oel, odh, oah, dst, ddist, ddh)                   \
-    { .id = i, .passengers = pax, .risk = -1.0, .slack_p50 = NAN, .level = "INCONNU", .transfer_type = tt, \
+    { .id = i, .passengers = pax, .risk = -1.0, .sent_risk = -1.0, .slack_p50 = NAN, .level = "INCONNU", .transfer_type = tt, \
       .arr_concourse = arr, .dep_concourse = dep, .layover_min = lay, .in_origin = org,                 \
       .in_distance = odist, .in_elapsed = oel, .in_dep_hour = odh, .in_arr_hour = oah, .out_dest = dst, \
       .out_distance = ddist, .out_dep_hour = ddh }
@@ -213,6 +214,7 @@ static flight_t *flight_of(const char *id)
     flight_t *f = &airport.flights[airport.nflights++];
     snprintf(f->id, sizeof f->id, "%s", id);
     f->risk = -1.0;
+    f->sent_risk = -1.0;
     f->slack_p50 = NAN;
     snprintf(f->level, sizeof f->level, "INCONNU");
     f->plan[0] = '\0';
@@ -628,6 +630,12 @@ static void decide(const job_t *job, decision_t *d)
     else { d->plan = "DOWNGRADED"; plan_txt = "plan allégé"; }
     if (f) snprintf(f->plan, sizeof f->plan, "%s", job->level);
     d->passengers = f ? f->passengers : 0;
+    /* Nouveau risque (écart d'au moins 0,5 point avec le dernier annoncé) : A doit le connaître. */
+    int risk_changed = f && job->risk >= 0.0 && fabs(job->risk - f->sent_risk) >= 0.005;
+    if (risk_changed && strcmp(d->plan, "ACTIVE") == 0) plan_txt = "plan déjà actif, risque mis à jour";
+    /* Rien de nouveau (même plan, même porte, même risque) : inutile de déranger A. */
+    d->notify = strcmp(d->plan, "ACTIVE") != 0 || strcmp(d->gate_action, "REASSIGN") == 0 || risk_changed;
+    if (f && d->notify) f->sent_risk = job->risk;
     pthread_mutex_unlock(&airport.lock);
 
     /* 3. Action selon le niveau de risque fourni par l'IA. */
@@ -649,8 +657,6 @@ static void decide(const job_t *job, decision_t *d)
         action_txt = "risque inconnu : traitement prioritaire par prudence";
     }
     snprintf(d->text, sizeof d->text, "%s ; %s (%s)", gate_txt, action_txt, plan_txt);
-    /* Rien de nouveau (même plan, même porte) : inutile de déranger A. */
-    d->notify = strcmp(d->plan, "ACTIVE") != 0 || strcmp(d->gate_action, "REASSIGN") == 0;
 }
 
 /* Envoie la décision au nœud A (une ligne JSON par connexion, sans accusé). */
