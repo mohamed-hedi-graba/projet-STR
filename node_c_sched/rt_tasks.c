@@ -9,6 +9,10 @@
  *   ALERTE  alerte critique              sporadique  -          50 ms
  *   RX      réception (mode --listen)    sporadique  -          -
  *
+ * Le nœud B (src/node_b) répond aux requêtes PREDICT par un PREDICT_RESULT :
+ * probabilité de correspondance manquée et niveau LOW, MODERATE, HIGH ou
+ * CRITICAL (docs/protocol.md). C est le seul à l'interroger, par T3.
+ *
  * Mode scénario (par défaut, M3) : le scénario TU701 est joué par le nœud C.
  *   retard détecté par T1   -> T3 demande le risque à B -> T4 décide
  *   porte perdue (T1)       -> ALERTE                   -> T4 réaffecte une porte
@@ -16,12 +20,13 @@
  *
  * Mode M6 (--m6) : TU702, TU703 et TU701 sont retardés au même instant.
  *   --priority fixe : T4 traite les décisions dans l'ordre d'arrivée.
- *   --priority ia   : T4 traite CRITICAL, puis ELEVATED, puis NORMAL (puis risque).
+ *   --priority ia   : T4 traite CRITICAL, puis HIGH, MODERATE, LOW (puis risque).
  *   --t4-work MS    : coût simulé d'une décision (porte, trajet, notification).
  *
- * Mode réception (--listen PORT, M7) : trajet A -> B -> C de l'énoncé.
- *   RX reçoit RISK_RESULT (de B), GATE_UNAVAILABLE et QUEUE_UPDATE (de A),
- *   une ligne par connexion, et ignore les doublons (même id).
+ * Mode distribué (--listen PORT, M7) : A -> C, C <-> B, C -> A.
+ *   RX reçoit FLIGHT_DELAY, GATE_UNAVAILABLE et QUEUE_UPDATE du nœud A, une
+ *   ligne par connexion, et ignore les doublons (même id). Un FLIGHT_DELAY
+ *   active T3, qui interroge B ; il peut porter la requête PREDICT complète.
  *
  * Décision (T4) : porte + action selon le niveau de risque, avec un plan
  * mémorisé par vol (nouveau, déjà actif, renforcé, allégé). Avec --a-port,
@@ -33,6 +38,7 @@
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
+#include <math.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
@@ -146,14 +152,35 @@ typedef struct {
 } gate_t;
 
 #define FCAP 16
+#define SNAP_CAP 4096
 typedef struct {
     char id[16];
     int passengers;  /* passagers en correspondance */
-    int distance_m;  /* distance entre portes */
-    double risk;     /* dernier risque connu, -1 si inconnu */
-    char level[16];  /* dernier niveau connu */
+    double risk;     /* dernière probabilité de correspondance manquée, -1 si inconnue */
+    double slack_p50; /* dernière marge médiane prévue par B (min), NAN si inconnue */
+    char level[16];  /* dernier niveau connu : LOW, MODERATE, HIGH, CRITICAL */
     char plan[16];   /* niveau du plan en cours, "" si aucun plan */
+    /* Correspondance à ATL décrite pour le nœud B (requête PREDICT, vols simulés). */
+    const char *transfer_type, *arr_concourse, *dep_concourse;
+    int layover_min;
+    const char *in_origin;
+    int in_distance, in_elapsed, in_dep_hour, in_arr_hour;
+    const char *out_dest;
+    int out_distance, out_dep_hour;
+    char snapshot[SNAP_CAP]; /* objet "predict" envoyé par A, "" si aucun */
 } flight_t;
+
+/* Jour simulé (décembre, samedi) et compagnie des vols du scénario. */
+#define SCENARIO_AIRPORT "ATL"
+#define SCENARIO_CARRIER "DL"
+#define SCENARIO_MONTH 12
+#define SCENARIO_DOW 6
+
+#define FLIGHT(i, pax, tt, arr, dep, lay, org, odist, oel, odh, oah, dst, ddist, ddh)                   \
+    { .id = i, .passengers = pax, .risk = -1.0, .slack_p50 = NAN, .level = "INCONNU", .transfer_type = tt, \
+      .arr_concourse = arr, .dep_concourse = dep, .layover_min = lay, .in_origin = org,                 \
+      .in_distance = odist, .in_elapsed = oel, .in_dep_hour = odh, .in_arr_hour = oah, .out_dest = dst, \
+      .out_distance = ddist, .out_dep_hour = ddh }
 
 static struct {
     pthread_mutex_t lock;
@@ -169,9 +196,11 @@ static struct {
     .security_wait_min = 12.0,
     .pending_queue = -1,
     .gates = { { "G12", 0, "TU701" }, { "G15", 0, "" }, { "G18", 0, "" } },
-    .flights = { { "TU701", 35, 450, -1.0, "INCONNU", "" },
-                 { "TU702", 24, 600, -1.0, "INCONNU", "" },
-                 { "TU703", 28, 450, -1.0, "INCONNU", "" } },
+    /* Vol, passagers, transfert, concourses, escale prévue (min),
+     * vol entrant (origine, miles, durée, heures de départ et d'arrivée), vol sortant. */
+    .flights = { FLIGHT("TU701", 35, "D2D", "T", "F", 40, "ORD", 606, 118, 8, 10, "MIA", 594, 11),
+                 FLIGHT("TU702", 24, "D2D", "B", "C", 55, "DFW", 731, 135, 7, 10, "BOS", 946, 11),
+                 FLIGHT("TU703", 28, "D2D", "A", "D", 40, "JFK", 760, 150, 8, 10, "LAX", 1946, 11) },
     .nflights = 3,
 };
 
@@ -184,17 +213,21 @@ static flight_t *flight_of(const char *id)
     flight_t *f = &airport.flights[airport.nflights++];
     snprintf(f->id, sizeof f->id, "%s", id);
     f->risk = -1.0;
+    f->slack_p50 = NAN;
     snprintf(f->level, sizeof f->level, "INCONNU");
     f->plan[0] = '\0';
-    return f;
+    f->snapshot[0] = '\0';
+    return f; /* sans description : seul un FLIGHT_DELAY complet de A permet d'interroger B */
 }
 
-/* NORMAL < ELEVATED < CRITICAL ; un risque inconnu est traité comme critique par prudence. */
+/* Niveaux du nœud B : LOW < MODERATE < HIGH < CRITICAL.
+ * Un risque inconnu est traité comme critique, par prudence. */
 static int level_rank(const char *level)
 {
-    if (strcmp(level, "NORMAL") == 0) return 1;
-    if (strcmp(level, "ELEVATED") == 0) return 2;
-    return 3;
+    if (strcmp(level, "LOW") == 0) return 1;
+    if (strcmp(level, "MODERATE") == 0) return 2;
+    if (strcmp(level, "HIGH") == 0) return 3;
+    return 4;
 }
 
 /* ------------------------------------------------------------------ */
@@ -205,10 +238,10 @@ typedef struct {
     char id[129];       /* identifiant de l'événement d'origine */
     char flight[16];
     char gate[8];
-    int delay_min, remaining_min, passengers, distance_m;
-    double wait_min;
-    double risk;        /* -1 si inconnu */
-    char level[16];
+    int delay_min;      /* retard au départ du vol entrant (inbound.dep_delay de PREDICT) */
+    double risk;        /* probabilité de correspondance manquée, -1 si inconnue */
+    char level[16];     /* LOW, MODERATE, HIGH, CRITICAL ou INCONNU */
+    double slack_p50;   /* marge médiane prévue par B (min) ; NAN si inconnue */
     long seq;           /* ordre d'arrivée dans la file */
     int64_t event_ns;   /* date de l'événement initial (bout en bout) */
     int64_t release_ns; /* activation de la tâche qui reçoit le travail */
@@ -250,7 +283,7 @@ static void queue_push(queue_t *q, job_t job)
 
 /* Règle M6 (compte rendu IA, § 6.2). Les décisions de T4 ont toutes la même
  * priorité temps réel (DM) : l'IA ne départage que des travaux de rang égal.
- * Ordre IA : CRITICAL > ELEVATED > NORMAL, puis risque le plus élevé, puis arrivée.
+ * Ordre IA : CRITICAL > HIGH > MODERATE > LOW, puis risque le plus élevé, puis arrivée.
  * Ordre fixe : arrivée seulement. */
 static int goes_before(const queue_t *q, const job_t *a, const job_t *b)
 {
@@ -317,26 +350,24 @@ typedef struct {
     kind_t kind;
     const char *label;
     const char *flight;
-    int delay_min, remaining_min; /* FLIGHT_DELAY */
-    const char *gate;             /* GATE_UNAVAILABLE */
-    int queue_people;             /* QUEUE_UPDATE */
-    int done;                     /* lu et écrit par le seul thread qui traite ce type */
-    double wait_min;              /* attente propre au vol ; 0 : attente courante du contrôle */
+    int delay_min;      /* FLIGHT_DELAY */
+    const char *gate;   /* GATE_UNAVAILABLE */
+    int queue_people;   /* QUEUE_UPDATE */
+    int done;           /* lu et écrit par le seul thread qui traite ce type */
 } event_t;
 
 static event_t tu701_story[] = {
-    { 520, FLIGHT_DELAY, "10:05 TU701 retard 20 min", "TU701", 20, 35, NULL, 0, 0, 0 },
-    { 1030, GATE_UNAVAILABLE, "10:06 porte G12 indisponible", "TU701", 0, 0, "G12", 0, 0, 0 },
-    { 1540, QUEUE_UPDATE, "10:07 file de sécurité à 150 personnes", NULL, 0, 0, NULL, 150, 0, 0 },
-    { 2050, FLIGHT_DELAY, "10:08 TU701 retard porté à 25 min", "TU701", 25, 30, NULL, 0, 0, 0 },
+    { 520, FLIGHT_DELAY, "10:05 TU701 retard 20 min", "TU701", 20, NULL, 0, 0 },
+    { 1030, GATE_UNAVAILABLE, "10:06 porte G12 indisponible", "TU701", 0, "G12", 0, 0 },
+    { 1540, QUEUE_UPDATE, "10:07 file de sécurité à 150 personnes", NULL, 0, NULL, 150, 0 },
+    { 2050, FLIGHT_DELAY, "10:08 TU701 retard porté à 25 min", "TU701", 25, NULL, 0, 0 },
 };
 
-/* M6 : trois retards détectés au même instant, dans l'ordre TU702, TU703, TU701
- * (entrées de node_b_ai/scenarios.json). */
+/* M6 : trois retards détectés au même instant, dans l'ordre TU702, TU703, TU701. */
 static event_t m6_story[] = {
-    { 520, FLIGHT_DELAY, "TU702 retard 8 min", "TU702", 8, 50, NULL, 0, 0, 15.0 },
-    { 520, FLIGHT_DELAY, "TU703 retard 15 min", "TU703", 15, 40, NULL, 0, 0, 13.5 },
-    { 520, FLIGHT_DELAY, "TU701 retard 20 min", "TU701", 20, 35, NULL, 0, 0, 12.0 },
+    { 520, FLIGHT_DELAY, "TU702 retard 8 min", "TU702", 8, NULL, 0, 0 },
+    { 520, FLIGHT_DELAY, "TU703 retard 15 min", "TU703", 15, NULL, 0, 0 },
+    { 520, FLIGHT_DELAY, "TU701 retard 20 min", "TU701", 20, NULL, 0, 0 },
 };
 
 static event_t *scenario = tu701_story;
@@ -380,44 +411,134 @@ static int send_line(const char *host, int port, const char *msg, int len, int t
     return ok ? 0 : -1;
 }
 
-/* Extrait vol, risque et niveau d'un RISK_RESULT. B envoie un JSON compact à
- * clés fixes : une recherche de texte suffit. Renvoie 0 si le message est valide. */
-static int parse_risk_result(const char *line, job_t *job)
+/* Requête-réponse : ouvre une connexion, envoie une ligne, lit une ligne et referme.
+ * Renvoie 0 si une réponse a été lue. */
+static int request_line(const char *host, int port, const char *msg, int len,
+                        char *reply, size_t cap, int timeout_ms)
 {
-    const char *flight = strstr(line, "\"flight_id\":\"");
-    const char *risk = strstr(line, "\"risk\":");
-    const char *level = strstr(line, "\"risk_level\":\"");
-    if (!strstr(line, "\"type\":\"RISK_RESULT\"") || !flight || !risk || !level) return -1;
-    sscanf(flight + strlen("\"flight_id\":\""), "%15[^\"]", job->flight);
-    job->risk = strtod(risk + strlen("\"risk\":"), NULL);
-    return sscanf(level + strlen("\"risk_level\":\""), "%15[A-Z]", job->level) == 1 ? 0 : -1;
-}
-
-/* T3 : envoie FLIGHT_DELAY à B et lit RISK_RESULT. Renvoie 0 si la réponse est valide. */
-static int ask_node_b(job_t *job)
-{
-    char msg[512], reply[8193] = "";
-
+    reply[0] = '\0';
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
-    struct timeval tv = { 0, 150 * 1000 }; /* 150 ms : on reste sous la deadline de T3 */
+    struct timeval tv = { timeout_ms / 1000, (timeout_ms % 1000) * 1000 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(b_port) };
-    inet_pton(AF_INET, b_host, &addr.sin_addr);
-
-    int len = snprintf(msg, sizeof msg,
-        "{\"id\":\"%s\",\"type\":\"FLIGHT_DELAY\",\"origin\":\"C\",\"timestamp_ns\":%lld,"
-        "\"payload\":{\"flight_id\":\"%s\",\"delay_min\":%d,\"connecting_passengers\":%d,"
-        "\"remaining_min\":%d,\"gate_distance_m\":%d,\"security_wait_min\":%.1f}}\n",
-        job->id, (long long)now_ns(), job->flight, job->delay_min,
-        job->passengers, job->remaining_min, job->distance_m, job->wait_min);
-
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(port) };
+    inet_pton(AF_INET, host, &addr.sin_addr);
     if (connect(fd, (struct sockaddr *)&addr, sizeof addr) == 0
         && send(fd, msg, len, MSG_NOSIGNAL) == len)
-        read_line(fd, reply, sizeof reply);
+        read_line(fd, reply, cap);
     close(fd);
-    return parse_risk_result(reply, job);
+    return reply[0] ? 0 : -1;
+}
+
+/* Copie dans out l'objet JSON qui suit "key": (accolades comprises), en tenant
+ * compte des chaînes, qui peuvent contenir des accolades. Renvoie 0 si trouvé. */
+static int extract_object(const char *line, const char *key, char *out, size_t cap)
+{
+    char pattern[64];
+    snprintf(pattern, sizeof pattern, "\"%s\":", key);
+    const char *p = strstr(line, pattern);
+    if (!p) return -1;
+    p += strlen(pattern);
+    while (*p == ' ') p++;
+    if (*p != '{') return -1;
+    const char *start = p;
+    int depth = 0, in_string = 0;
+    for (; *p; p++) {
+        if (in_string) {
+            if (*p == '\\' && p[1]) p++;
+            else if (*p == '"') in_string = 0;
+        } else if (*p == '"') {
+            in_string = 1;
+        } else if (*p == '{') {
+            depth++;
+        } else if (*p == '}' && --depth == 0) {
+            size_t len = (size_t)(p - start) + 1;
+            if (len >= cap) return -1;
+            memcpy(out, start, len);
+            out[len] = '\0';
+            return 0;
+        }
+    }
+    return -1;
+}
+
+/* Construit la requête PREDICT du vol, sur une ligne. Si A a envoyé l'objet
+ * "predict", il est repris tel quel ; sinon le vol simulé est décrit avec son
+ * retard au départ (inbound.dep_delay : B passe alors en mode postdep).
+ * Renvoie la longueur du message, ou -1 si le vol n'est pas décrit. */
+static int build_predict(const job_t *job, char *msg, size_t cap)
+{
+    int len = -1;
+    pthread_mutex_lock(&airport.lock);
+    flight_t *f = flight_of(job->flight);
+    if (f && f->snapshot[0] == '{' && strlen(f->snapshot) > 2) {
+        /* {"type":"PREDICT","request_id":"<id>",<champs de l'objet envoyé par A>} */
+        len = snprintf(msg, cap, "{\"type\":\"PREDICT\",\"request_id\":\"%s\",%s\n", job->id, f->snapshot + 1);
+    } else if (f && f->transfer_type) {
+        len = snprintf(msg, cap,
+            "{\"type\":\"PREDICT\",\"request_id\":\"%s\",\"airport_code\":\"%s\",\"transfer_type\":\"%s\","
+            "\"arrival_concourse\":\"%s\",\"departure_concourse\":\"%s\",\"scheduled_layover_min\":%d,"
+            "\"inbound\":{\"origin\":\"%s\",\"op_unique_carrier\":\"%s\",\"distance\":%d,"
+            "\"crs_elapsed_time\":%d,\"crs_dep_hour\":%d,\"crs_arr_hour\":%d,\"month\":%d,"
+            "\"day_of_week\":%d,\"dep_delay\":%d},"
+            "\"outbound\":{\"dest\":\"%s\",\"op_unique_carrier\":\"%s\",\"distance\":%d,"
+            "\"crs_dep_hour\":%d,\"month\":%d,\"day_of_week\":%d}}\n",
+            job->id, SCENARIO_AIRPORT, f->transfer_type, f->arr_concourse, f->dep_concourse,
+            f->layover_min, f->in_origin, SCENARIO_CARRIER, f->in_distance, f->in_elapsed,
+            f->in_dep_hour, f->in_arr_hour, SCENARIO_MONTH, SCENARIO_DOW, job->delay_min,
+            f->out_dest, SCENARIO_CARRIER, f->out_distance, f->out_dep_hour, SCENARIO_MONTH, SCENARIO_DOW);
+    }
+    pthread_mutex_unlock(&airport.lock);
+    return len > 0 && (size_t)len < cap ? len : -1;
+}
+
+/* Lit un PREDICT_RESULT : probabilité de correspondance manquée, niveau et marge
+ * médiane. B envoie un JSON compact : une recherche de texte suffit.
+ * Renvoie 0 si la réponse est valide. */
+static int parse_predict_result(const char *line, job_t *job)
+{
+    const char *prob = strstr(line, "\"miss_probability\":");
+    const char *tier = strstr(line, "\"risk_tier\":\"");
+    const char *slack = strstr(line, "\"slack_minutes\":{");
+    if (!strstr(line, "\"type\":\"PREDICT_RESULT\"") || !prob || !tier) return -1;
+    job->risk = strtod(prob + strlen("\"miss_probability\":"), NULL);
+    job->slack_p50 = NAN;
+    if (slack && (slack = strstr(slack, "\"p50\":")))
+        job->slack_p50 = strtod(slack + strlen("\"p50\":"), NULL);
+    return sscanf(tier + strlen("\"risk_tier\":\""), "%15[A-Z]", job->level) == 1 ? 0 : -1;
+}
+
+/* T3 : envoie PREDICT au nœud B et lit sa réponse. Renvoie 0 si B a répondu,
+ * -1 si B est injoignable, -2 si B refuse la requête (code dans err),
+ * -3 si le vol n'est pas décrit. */
+static int ask_node_b(job_t *job, char *err, size_t errcap)
+{
+    static char msg[SNAP_CAP + 256], reply[65537]; /* utilisés par T3 seulement */
+    int len = build_predict(job, msg, sizeof msg);
+    if (len < 0) return -3;
+    /* 150 ms : on reste sous la deadline de T3 */
+    if (request_line(b_host, b_port, msg, len, reply, sizeof reply, 150) != 0) return -1;
+    if (parse_predict_result(reply, job) == 0) return 0;
+    const char *code = strstr(reply, "\"code\":\"");
+    if (!code) return -1;
+    code += strlen("\"code\":\"");
+    snprintf(err, errcap, "%.*s", (int)strcspn(code, "\""), code);
+    return -2;
+}
+
+/* Au démarrage : demande HEALTH au nœud B pour afficher la version de son modèle. */
+static void print_node_b_health(void)
+{
+    char reply[8193], version[64];
+    const char *msg = "{\"type\":\"HEALTH\",\"request_id\":\"c-demarrage\"}\n";
+    const char *v = NULL;
+    if (request_line(b_host, b_port, msg, (int)strlen(msg), reply, sizeof reply, 1000) == 0)
+        v = strstr(reply, "\"model_version\":\"");
+    if (v && sscanf(v + strlen("\"model_version\":\""), "%63[^\"]", version) == 1)
+        printf("Nœud B (%s:%d) : prêt, modèle %s\n", b_host, b_port, version);
+    else
+        printf("Nœud B (%s:%d) : injoignable, T4 décidera sans IA\n", b_host, b_port);
 }
 
 /* ------------------------------------------------------------------ */
@@ -427,10 +548,11 @@ static int ask_node_b(job_t *job)
 typedef struct {
     char id[129], flight[16], level[16], gate[8];
     const char *gate_action; /* KEEP, REASSIGN, UNCHANGED, NO_FREE_GATE */
-    const char *action;      /* PRIORITY_PLAN, REINFORCED_MONITORING, NORMAL_FOLLOW_UP, CAUTIOUS_PRIORITY */
+    const char *action;      /* PRIORITY_PLAN, REINFORCED_MONITORING, NOTIFY, NORMAL_FOLLOW_UP,
+                                CAUTIOUS_PRIORITY */
     const char *plan;        /* NEW, ACTIVE, ESCALATED, DOWNGRADED */
     char text[200];
-    double risk, end_to_end_ms;
+    double risk, slack_p50, end_to_end_ms;
     double response_ms; /* activation de T4 -> décision prise */
     int order;          /* rang de traitement par T4 (1 = premier) */
     int passengers;
@@ -492,10 +614,13 @@ static void decide(const job_t *job, decision_t *d)
     if (strcmp(job->level, "CRITICAL") == 0) {
         d->action = "PRIORITY_PLAN";
         action_txt = "plan prioritaire : trajet guidé et notification immédiate";
-    } else if (strcmp(job->level, "ELEVATED") == 0) {
+    } else if (strcmp(job->level, "HIGH") == 0) {
         d->action = "REINFORCED_MONITORING";
         action_txt = "surveillance renforcée et notification";
-    } else if (strcmp(job->level, "NORMAL") == 0) {
+    } else if (strcmp(job->level, "MODERATE") == 0) {
+        d->action = "NOTIFY";
+        action_txt = "notification des passagers";
+    } else if (strcmp(job->level, "LOW") == 0) {
         d->action = "NORMAL_FOLLOW_UP";
         action_txt = "suivi normal";
     } else {
@@ -510,15 +635,17 @@ static void decide(const job_t *job, decision_t *d)
 /* Envoie la décision au nœud A (une ligne JSON par connexion, sans accusé). */
 static int send_decision(const decision_t *d)
 {
-    char msg[1024], gate[16] = "null", risk[32] = "null";
+    char msg[1024], gate[16] = "null", risk[32] = "null", slack[32] = "null";
     if (d->gate[0]) snprintf(gate, sizeof gate, "\"%s\"", d->gate);
     if (d->risk >= 0) snprintf(risk, sizeof risk, "%.6f", d->risk);
+    if (!isnan(d->slack_p50)) snprintf(slack, sizeof slack, "%.1f", d->slack_p50);
     int len = snprintf(msg, sizeof msg,
         "{\"id\":\"%.120s-DEC\",\"type\":\"DECISION\",\"origin\":\"C\",\"timestamp_ns\":%lld,"
         "\"payload\":{\"flight_id\":\"%s\",\"gate_action\":\"%s\",\"gate\":%s,\"action\":\"%s\","
-        "\"plan\":\"%s\",\"risk\":%s,\"risk_level\":\"%s\",\"connecting_passengers\":%d}}\n",
+        "\"plan\":\"%s\",\"risk\":%s,\"risk_level\":\"%s\",\"slack_p50_min\":%s,"
+        "\"connecting_passengers\":%d}}\n",
         d->id, (long long)now_ns(), d->flight, d->gate_action, gate, d->action,
-        d->plan, risk, d->level, d->passengers);
+        d->plan, risk, d->level, slack, d->passengers);
     return send_line(a_host, a_port, msg, len, 50); /* 50 ms : reste sous la deadline de T4 */
 }
 
@@ -544,13 +671,6 @@ static void *t1_flights(void *arg)
             snprintf(job.flight, sizeof job.flight, "%s", e->flight);
             if (e->kind == FLIGHT_DELAY && ndelays < QCAP) {
                 job.delay_min = e->delay_min;
-                job.remaining_min = e->remaining_min;
-                pthread_mutex_lock(&airport.lock);
-                flight_t *f = flight_of(e->flight);
-                job.passengers = f ? f->passengers : 1;
-                job.distance_m = f ? f->distance_m : 0;
-                job.wait_min = e->wait_min > 0 ? e->wait_min : airport.security_wait_min;
-                pthread_mutex_unlock(&airport.lock);
                 log_msg("T1", "%s -> active T3", e->label);
                 delays[ndelays++] = job;
             } else if (e->kind == GATE_UNAVAILABLE) {
@@ -612,24 +732,32 @@ static void *t3_predict(void *arg)
         while (n < QCAP && queue_try_pop(&q_t3, &batch[n])) n++;
         for (int i = 0; i < n; i++) {
             job_t *job = &batch[i];
+            char err[64] = "";
             int64_t start = now_ns();
-            int ok = ask_node_b(job) == 0;
-            if (!ok) {
+            int status = ask_node_b(job, err, sizeof err);
+            if (status != 0) {
                 job->risk = -1.0;
+                job->slack_p50 = NAN;
                 snprintf(job->level, sizeof job->level, "INCONNU");
             }
             pthread_mutex_lock(&airport.lock);
             flight_t *f = flight_of(job->flight);
             if (f) {
                 f->risk = job->risk;
+                f->slack_p50 = job->slack_p50;
                 snprintf(f->level, sizeof f->level, "%s", job->level);
             }
             pthread_mutex_unlock(&airport.lock);
             int64_t end = now_ns();
             record(t, job->release_ns, start, end);
-            if (ok)
-                log_msg("T3", "%s : risque %.2f %% (%s), réponse de B en %.3f ms",
-                        job->flight, job->risk * 100, job->level, (end - start) / 1e6);
+            if (status == 0)
+                log_msg("T3", "%s : risque %.2f %% (%s), marge médiane %.0f min, réponse de B en %.3f ms",
+                        job->flight, job->risk * 100, job->level, job->slack_p50, (end - start) / 1e6);
+            else if (status == -2)
+                log_msg("T3", "%s : B refuse la requête (%s) -> T4 décidera sans IA", job->flight, err);
+            else if (status == -3)
+                log_msg("T3", "%s : vol non décrit, B ne peut pas l'évaluer -> T4 décidera sans IA",
+                        job->flight);
             else
                 log_msg("T3", "%s : nœud B injoignable -> T4 décidera sans IA", job->flight);
         }
@@ -656,6 +784,7 @@ static void *alert_task(void *arg)
         }
         flight_t *f = job.flight[0] ? flight_of(job.flight) : NULL;
         job.risk = f ? f->risk : -1.0;
+        job.slack_p50 = f ? f->slack_p50 : NAN;
         snprintf(job.level, sizeof job.level, "%s", f ? f->level : "INCONNU");
         pthread_mutex_unlock(&airport.lock);
         int64_t end = now_ns();
@@ -670,7 +799,7 @@ static void *alert_task(void *arg)
     return NULL;
 }
 
-static int listen_port;  /* 0 : mode scénario ; sinon mode réception A -> B -> C */
+static int listen_port;  /* 0 : mode scénario ; sinon mode distribué (A -> C, C <-> B, C -> A) */
 static int t4_work_ms;   /* coût simulé d'une décision (recherche de porte, trajet, notification) */
 
 /* Occupe le processeur pendant ms millisecondes. */
@@ -695,6 +824,7 @@ static void *t4_decide(void *arg)
         snprintf(d->flight, sizeof d->flight, "%s", job.flight);
         snprintf(d->level, sizeof d->level, "%s", job.level);
         d->risk = job.risk;
+        d->slack_p50 = job.slack_p50;
         decide(&job, d);
         busy_work(t4_work_ms);
         d->delivered = 0;
@@ -716,15 +846,16 @@ static void *t4_decide(void *arg)
     return NULL;
 }
 
-/* RX : reçoit les messages poussés sur le port de C (une ligne par connexion) :
- * RISK_RESULT de B, GATE_UNAVAILABLE et QUEUE_UPDATE de A. */
+/* RX : reçoit les messages que le nœud A pousse sur le port de C (une ligne par
+ * connexion) : FLIGHT_DELAY, GATE_UNAVAILABLE et QUEUE_UPDATE. */
 #define SEEN_CAP 256
-static long rx_risk, rx_gate, rx_queue, rx_duplicates, rx_invalid; /* écrits par RX seulement */
+static long rx_delay, rx_gate, rx_queue, rx_duplicates, rx_invalid; /* écrits par RX seulement */
 
 static void *rx_task(void *arg)
 {
     (void)arg;
     static char seen[SEEN_CAP][129]; /* derniers identifiants reçus, pour ignorer les doublons */
+    static char snapshot[SNAP_CAP];  /* objet "predict" d'un FLIGHT_DELAY */
     int nseen = 0;
 
     sleep_until(t0); /* démarre avec les autres threads */
@@ -738,7 +869,7 @@ static void *rx_task(void *arg)
         atomic_store(&running, 0);
         return NULL;
     }
-    log_msg("RX", "en écoute sur le port %d : RISK_RESULT (B), GATE_UNAVAILABLE et QUEUE_UPDATE (A)",
+    log_msg("RX", "en écoute sur le port %d : FLIGHT_DELAY, GATE_UNAVAILABLE et QUEUE_UPDATE (nœud A)",
             listen_port);
 
     while (atomic_load(&running)) {
@@ -768,23 +899,27 @@ static void *rx_task(void *arg)
             continue;
         }
 
-        job_t job = { .event_ns = received };
+        job_t job = { .event_ns = received, .slack_p50 = NAN };
         snprintf(job.id, sizeof job.id, "%s", id);
+        const char *flight = strstr(line, "\"flight_id\":\"");
+        const char *delay = strstr(line, "\"delay_min\":");
+        const char *pax = strstr(line, "\"connecting_passengers\":");
         const char *gate = strstr(line, "\"gate\":\"");
         const char *people = strstr(line, "\"queue_people\":");
         int n = 0;
-        if (strstr(line, "\"type\":\"RISK_RESULT\"") && parse_risk_result(line, &job) == 0) {
-            rx_risk++;
+        if (strstr(line, "\"type\":\"FLIGHT_DELAY\"") && flight
+            && sscanf(flight + strlen("\"flight_id\":\""), "%15[^\"]", job.flight) == 1) {
+            rx_delay++;
+            job.delay_min = delay ? atoi(delay + strlen("\"delay_min\":")) : 0;
+            int has_snapshot = extract_object(line, "predict", snapshot, sizeof snapshot) == 0;
             pthread_mutex_lock(&airport.lock);
             flight_t *f = flight_of(job.flight);
-            if (f) {
-                f->risk = job.risk;
-                snprintf(f->level, sizeof f->level, "%s", job.level);
-            }
+            if (f && has_snapshot) snprintf(f->snapshot, sizeof f->snapshot, "%s", snapshot);
+            if (f && pax) f->passengers = atoi(pax + strlen("\"connecting_passengers\":"));
             pthread_mutex_unlock(&airport.lock);
-            log_msg("RX", "%s : risque %.2f %% (%s) reçu de B -> active T4",
-                    job.flight, job.risk * 100, job.level);
-            queue_push(&q_t4, job);
+            log_msg("RX", "%s retardé de %d min (annoncé par A%s) -> active T3", job.flight,
+                    job.delay_min, has_snapshot ? ", requête PREDICT fournie" : "");
+            queue_push(&q_t3, job);
         } else if (strstr(line, "\"type\":\"GATE_UNAVAILABLE\"") && gate
                    && sscanf(gate + strlen("\"gate\":\""), "%7[^\"]", job.gate) == 1) {
             rx_gate++;
@@ -866,9 +1001,9 @@ static void print_summary(void)
     }
     printf("(temps en ms ; T = période, D = deadline, C = temps d'exécution)\n");
     if (listen_port)
-        printf("RX : %ld RISK_RESULT, %ld GATE_UNAVAILABLE, %ld QUEUE_UPDATE reçus ; "
+        printf("RX : %ld FLIGHT_DELAY, %ld GATE_UNAVAILABLE, %ld QUEUE_UPDATE reçus ; "
                "%ld doublons et %ld messages invalides ignorés\n",
-               rx_risk, rx_gate, rx_queue, rx_duplicates, rx_invalid);
+               rx_delay, rx_gate, rx_queue, rx_duplicates, rx_invalid);
     if (a_port)
         printf("Nœud A (%s:%d) : %ld décisions envoyées, %ld échecs d'envoi\n",
                a_host, a_port, sent_to_a, a_unreachable);
@@ -886,13 +1021,14 @@ static int write_json(const char *path, int duration_ms)
     }
     fprintf(f, "{\n  \"mode\": \"%s\",\n  \"policy\": \"%s\",\n  \"duration_ms\": %d,\n  \"node_b\": \"%s:%d\",\n"
                "  \"t4_order\": \"%s\",\n  \"t4_work_ms\": %d,\n",
-            listen_port ? "réception A -> B -> C" : m6 ? "M6 : trois retards simultanés" : "scénario TU701 interne",
+            listen_port ? "distribué : A -> C, C <-> B, C -> A" : m6 ? "M6 : trois retards simultanés"
+                                                                    : "scénario TU701 interne",
             use_fifo ? "SCHED_FIFO (priorités Deadline Monotonic)" : "SCHED_OTHER (ordonnanceur Linux par défaut)",
             duration_ms, b_host, b_port, priority, t4_work_ms);
     if (listen_port)
-        fprintf(f, "  \"rx\": {\"port\": %d, \"risk_result\": %ld, \"gate_unavailable\": %ld, "
+        fprintf(f, "  \"rx\": {\"port\": %d, \"flight_delay\": %ld, \"gate_unavailable\": %ld, "
                    "\"queue_update\": %ld, \"duplicates_ignored\": %ld, \"invalid\": %ld},\n",
-                listen_port, rx_risk, rx_gate, rx_queue, rx_duplicates, rx_invalid);
+                listen_port, rx_delay, rx_gate, rx_queue, rx_duplicates, rx_invalid);
     if (a_port)
         fprintf(f, "  \"node_a\": {\"address\": \"%s:%d\", \"decisions_sent\": %ld, \"send_failures\": %ld},\n",
                 a_host, a_port, sent_to_a, a_unreachable);
@@ -919,12 +1055,15 @@ static int write_json(const char *path, int duration_ms)
     fprintf(f, "  ],\n  \"decisions\": [\n");
     for (int i = 0; i < n; i++) {
         decision_t *d = &decisions[i];
+        char slack[32] = "null";
+        if (!isnan(d->slack_p50)) snprintf(slack, sizeof slack, "%.1f", d->slack_p50);
         fprintf(f, "    {\"order\": %d, \"flight\": \"%s\", \"risk\": %.6f, \"risk_level\": \"%s\", "
-                   "\"gate_action\": \"%s\", \"action\": \"%s\", \"plan\": \"%s\", \"sent_to_a\": %d, "
-                   "\"decision\": \"%s\", \"t4_response_ms\": %.4f, \"t4_deadline_met\": %s, "
-                   "\"%s_to_decision_ms\": %.4f}%s\n",
-                d->order, d->flight, d->risk, d->level, d->gate_action, d->action, d->plan, d->delivered,
-                d->text, d->response_ms, d->response_ms <= tasks[T4].deadline_ms ? "true" : "false",
+                   "\"slack_p50_min\": %s, \"gate_action\": \"%s\", \"action\": \"%s\", \"plan\": \"%s\", "
+                   "\"sent_to_a\": %d, \"decision\": \"%s\", \"t4_response_ms\": %.4f, "
+                   "\"t4_deadline_met\": %s, \"%s_to_decision_ms\": %.4f}%s\n",
+                d->order, d->flight, d->risk, d->level, slack, d->gate_action, d->action, d->plan,
+                d->delivered, d->text, d->response_ms,
+                d->response_ms <= tasks[T4].deadline_ms ? "true" : "false",
                 listen_port ? "reception" : "event", d->end_to_end_ms, i + 1 < n ? "," : "");
     }
     fprintf(f, "  ]\n}\n");
@@ -974,7 +1113,7 @@ int main(int argc, char **argv)
     if (m6 && listen_port) return usage(argv[0]);
     q_t4.ai_order = strcmp(priority, "ia") == 0;
     if (listen_port) {
-        /* Mode A -> B -> C : les événements viennent de A et de B, pas du scénario interne. */
+        /* Mode distribué : les événements viennent du nœud A, pas du scénario interne. */
         nevents = 0;
         if (duration_ms <= 0) duration_ms = 15000;
         if (!out) out = "experiments/node_c_sched/m7_reception.json";
@@ -990,6 +1129,7 @@ int main(int argc, char **argv)
     }
     signal(SIGINT, stop); /* Ctrl+C arrête proprement et écrit les résultats */
     signal(SIGTERM, stop);
+    print_node_b_health();
 
     t0 = now_ns() + 20 * MS; /* tous les threads démarrent ensemble à t0 */
     pthread_t th[NTASKS], rx;
@@ -1004,8 +1144,8 @@ int main(int argc, char **argv)
     }
     const char *sched = use_fifo ? "SCHED_FIFO" : "SCHED_OTHER (SCHED_FIFO demande les droits root)";
     if (listen_port)
-        printf("Nœud C — réception A -> B -> C sur le port %d : %s, durée %d ms (Ctrl+C pour arrêter)\n",
-               listen_port, sched, duration_ms);
+        printf("Nœud C — mode distribué, écoute du nœud A sur le port %d : %s, durée %d ms "
+               "(Ctrl+C pour arrêter)\n", listen_port, sched, duration_ms);
     else
         printf("Nœud C — %s : %s, nœud B attendu sur %s:%d, durée %d ms\n",
                m6 ? "M6 (trois retards simultanés)" : "M3", sched, b_host, b_port, duration_ms);
