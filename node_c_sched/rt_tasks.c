@@ -431,17 +431,43 @@ static int request_line(const char *host, int port, const char *msg, int len,
     return reply[0] ? 0 : -1;
 }
 
-/* Copie dans out l'objet JSON qui suit "key": (accolades comprises), en tenant
+/* Renvoie un pointeur sur la valeur de la clé "key" (après le deux-points et les
+ * espaces), ou NULL. Accepte le JSON compact comme le JSON avec espaces. */
+static const char *json_value(const char *line, const char *key)
+{
+    char pattern[64];
+    snprintf(pattern, sizeof pattern, "\"%s\"", key);
+    for (const char *p = strstr(line, pattern); p; p = strstr(p + 1, pattern)) {
+        const char *v = p + strlen(pattern);
+        while (*v == ' ' || *v == '\t') v++;
+        if (*v != ':') continue; /* le texte apparaissait comme valeur, pas comme clé */
+        v++;
+        while (*v == ' ' || *v == '\t') v++;
+        return v;
+    }
+    return NULL;
+}
+
+/* Copie dans out la chaîne associée à "key". Renvoie 0 si elle existe, n'est pas
+ * vide et tient dans out. */
+static int json_string(const char *line, const char *key, char *out, size_t cap)
+{
+    const char *v = json_value(line, key);
+    if (!v || *v != '"') return -1;
+    v++;
+    size_t n = strcspn(v, "\"");
+    if (n == 0 || n >= cap) return -1;
+    memcpy(out, v, n);
+    out[n] = '\0';
+    return 0;
+}
+
+/* Copie dans out l'objet JSON associé à "key" (accolades comprises), en tenant
  * compte des chaînes, qui peuvent contenir des accolades. Renvoie 0 si trouvé. */
 static int extract_object(const char *line, const char *key, char *out, size_t cap)
 {
-    char pattern[64];
-    snprintf(pattern, sizeof pattern, "\"%s\":", key);
-    const char *p = strstr(line, pattern);
-    if (!p) return -1;
-    p += strlen(pattern);
-    while (*p == ' ') p++;
-    if (*p != '{') return -1;
+    const char *p = json_value(line, key);
+    if (!p || *p != '{') return -1;
     const char *start = p;
     int depth = 0, in_string = 0;
     for (; *p; p++) {
@@ -494,19 +520,20 @@ static int build_predict(const job_t *job, char *msg, size_t cap)
 }
 
 /* Lit un PREDICT_RESULT : probabilité de correspondance manquée, niveau et marge
- * médiane. B envoie un JSON compact : une recherche de texte suffit.
- * Renvoie 0 si la réponse est valide. */
+ * médiane. Renvoie 0 si la réponse est valide. */
 static int parse_predict_result(const char *line, job_t *job)
 {
-    const char *prob = strstr(line, "\"miss_probability\":");
-    const char *tier = strstr(line, "\"risk_tier\":\"");
-    const char *slack = strstr(line, "\"slack_minutes\":{");
-    if (!strstr(line, "\"type\":\"PREDICT_RESULT\"") || !prob || !tier) return -1;
-    job->risk = strtod(prob + strlen("\"miss_probability\":"), NULL);
+    char type[32];
+    const char *prob = json_value(line, "miss_probability");
+    const char *slack = json_value(line, "slack_minutes");
+    if (json_string(line, "type", type, sizeof type) != 0 || strcmp(type, "PREDICT_RESULT") != 0
+        || !prob || json_string(line, "risk_tier", job->level, sizeof job->level) != 0)
+        return -1;
+    job->risk = strtod(prob, NULL);
     job->slack_p50 = NAN;
-    if (slack && (slack = strstr(slack, "\"p50\":")))
-        job->slack_p50 = strtod(slack + strlen("\"p50\":"), NULL);
-    return sscanf(tier + strlen("\"risk_tier\":\""), "%15[A-Z]", job->level) == 1 ? 0 : -1;
+    if (slack && *slack == '{' && (slack = json_value(slack, "p50")))
+        job->slack_p50 = strtod(slack, NULL);
+    return 0;
 }
 
 /* T3 : envoie PREDICT au nœud B et lit sa réponse. Renvoie 0 si B a répondu,
@@ -520,11 +547,7 @@ static int ask_node_b(job_t *job, char *err, size_t errcap)
     /* 150 ms : on reste sous la deadline de T3 */
     if (request_line(b_host, b_port, msg, len, reply, sizeof reply, 150) != 0) return -1;
     if (parse_predict_result(reply, job) == 0) return 0;
-    const char *code = strstr(reply, "\"code\":\"");
-    if (!code) return -1;
-    code += strlen("\"code\":\"");
-    snprintf(err, errcap, "%.*s", (int)strcspn(code, "\""), code);
-    return -2;
+    return json_string(reply, "code", err, errcap) == 0 ? -2 : -1;
 }
 
 /* Au démarrage : demande HEALTH au nœud B pour afficher la version de son modèle. */
@@ -532,10 +555,8 @@ static void print_node_b_health(void)
 {
     char reply[8193], version[64];
     const char *msg = "{\"type\":\"HEALTH\",\"request_id\":\"c-demarrage\"}\n";
-    const char *v = NULL;
-    if (request_line(b_host, b_port, msg, (int)strlen(msg), reply, sizeof reply, 1000) == 0)
-        v = strstr(reply, "\"model_version\":\"");
-    if (v && sscanf(v + strlen("\"model_version\":\""), "%63[^\"]", version) == 1)
+    if (request_line(b_host, b_port, msg, (int)strlen(msg), reply, sizeof reply, 1000) == 0
+        && json_string(reply, "model_version", version, sizeof version) == 0)
         printf("Nœud B (%s:%d) : prêt, modèle %s\n", b_host, b_port, version);
     else
         printf("Nœud B (%s:%d) : injoignable, T4 décidera sans IA\n", b_host, b_port);
@@ -884,8 +905,7 @@ static void *rx_task(void *arg)
         read_line(fd, line, sizeof line);
         close(fd);
 
-        const char *idp = strstr(line, "\"id\":\"");
-        if (!idp || sscanf(idp + strlen("\"id\":\""), "%128[^\"]", id) != 1) {
+        if (json_string(line, "id", id, sizeof id) != 0) {
             rx_invalid++;
             log_msg("RX", "message ignoré : id manquant");
             continue;
@@ -901,32 +921,32 @@ static void *rx_task(void *arg)
 
         job_t job = { .event_ns = received, .slack_p50 = NAN };
         snprintf(job.id, sizeof job.id, "%s", id);
-        const char *flight = strstr(line, "\"flight_id\":\"");
-        const char *delay = strstr(line, "\"delay_min\":");
-        const char *pax = strstr(line, "\"connecting_passengers\":");
-        const char *gate = strstr(line, "\"gate\":\"");
-        const char *people = strstr(line, "\"queue_people\":");
+        char type[32] = "";
+        json_string(line, "type", type, sizeof type);
+        const char *delay = json_value(line, "delay_min");
+        const char *pax = json_value(line, "connecting_passengers");
+        const char *people = json_value(line, "queue_people");
         int n = 0;
-        if (strstr(line, "\"type\":\"FLIGHT_DELAY\"") && flight
-            && sscanf(flight + strlen("\"flight_id\":\""), "%15[^\"]", job.flight) == 1) {
+        if (strcmp(type, "FLIGHT_DELAY") == 0
+            && json_string(line, "flight_id", job.flight, sizeof job.flight) == 0) {
             rx_delay++;
-            job.delay_min = delay ? atoi(delay + strlen("\"delay_min\":")) : 0;
+            job.delay_min = delay ? atoi(delay) : 0;
             int has_snapshot = extract_object(line, "predict", snapshot, sizeof snapshot) == 0;
             pthread_mutex_lock(&airport.lock);
             flight_t *f = flight_of(job.flight);
             if (f && has_snapshot) snprintf(f->snapshot, sizeof f->snapshot, "%s", snapshot);
-            if (f && pax) f->passengers = atoi(pax + strlen("\"connecting_passengers\":"));
+            else if (f) f->snapshot[0] = '\0'; /* sans "predict", pas d'ancienne requête réutilisée */
+            if (f && pax) f->passengers = atoi(pax);
             pthread_mutex_unlock(&airport.lock);
             log_msg("RX", "%s retardé de %d min (annoncé par A%s) -> active T3", job.flight,
                     job.delay_min, has_snapshot ? ", requête PREDICT fournie" : "");
             queue_push(&q_t3, job);
-        } else if (strstr(line, "\"type\":\"GATE_UNAVAILABLE\"") && gate
-                   && sscanf(gate + strlen("\"gate\":\""), "%7[^\"]", job.gate) == 1) {
+        } else if (strcmp(type, "GATE_UNAVAILABLE") == 0
+                   && json_string(line, "gate", job.gate, sizeof job.gate) == 0) {
             rx_gate++;
             log_msg("RX", "porte %s indisponible (annoncée par A) -> active ALERTE", job.gate);
             queue_push(&q_alert, job);
-        } else if (strstr(line, "\"type\":\"QUEUE_UPDATE\"") && people
-                   && sscanf(people + strlen("\"queue_people\":"), "%d", &n) == 1 && n >= 0) {
+        } else if (strcmp(type, "QUEUE_UPDATE") == 0 && people && sscanf(people, "%d", &n) == 1 && n >= 0) {
             rx_queue++;
             pthread_mutex_lock(&airport.lock);
             airport.pending_queue = n;
