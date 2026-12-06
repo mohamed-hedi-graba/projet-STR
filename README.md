@@ -13,6 +13,28 @@ Un aéroport simulé reçoit des événements en continu : retards de vols, port
 
 > L'IA aide à décider ce qui est important ; l'ordonnanceur garantit les contraintes temporelles.
 
+![Interface de démonstration : le tarmac du concourse T, les trois nœuds et le tableau des arrivées](docs/images/demo.png)
+
+## Démarrage rapide
+
+Linux ou WSL (Ubuntu), avec Python 3.11 ou plus récent, `gcc` et `make`.
+
+```bash
+git clone https://github.com/mohamed-hedi-graba/projet-STR.git
+cd projet-STR
+./run_gui.sh
+```
+
+Ouvrir ensuite **http://localhost:8080** et cliquer sur **Lancer la démo**. Au premier lancement, le script crée `.venv` et installe les dépendances du nœud B, ce qui prend une minute. `Ctrl+C` arrête les trois nœuds.
+
+L'interface lance les vrais programmes A, B et C et affiche chaque message échangé :
+
+- **le tarmac** : la porte G12 se ferme, TU701 roule jusqu'à G15 et les bus partent chercher les passagers ;
+- **la ligne des nœuds** : le message en cours circule entre A, C et B, et les tâches de C s'allument quand elles travaillent ;
+- **le tableau des arrivées** : risque, porte et décision de chaque vol, mis à jour par les décisions de C.
+
+Le menu **Événement** envoie un retard, une fermeture de porte ou une file au contrôle. Le bouton **Trois vols critiques en même temps** demande 6 bus alors qu'il n'y en a que 5 : la sixième demande attend 200 ms puis abandonne, ce qui montre le sémaphore compteur des bus. Les animations sont ralenties pour la lecture ; les temps affichés sont mesurés.
+
 ---
 
 ## Scénario de référence
@@ -49,7 +71,7 @@ flowchart LR
 | B, AI Predictor | Calcule la probabilité de correspondance manquée, sa distribution de marge et son niveau de risque | Python, LightGBM, NumPy, SciPy | M2, M6 (IA) |
 | C, Decision / Scheduler | Tâches temps réel T1 à T4, ordonnancement RM/DM/EDF, décisions guidées par le risque | C, pthreads | M3, M5, M6 (ordonnancement), M7 |
 
-**Nœud B.** Douze modèles LightGBM par quantiles (p10, p50, p90) prévoient le retard du vol entrant, le retard du vol sortant et l'attente aux douanes. Ils sont entraînés sur les vols BTS (U.S. DOT, 2022 à 2026) et les attentes CBP de dix hubs américains. Un fichier de configuration par aéroport (`configs/airports/atl.json`) décrit les concourses, le trajet entre portes et les étapes au sol ; le nœud B combine ces durées par convolution pour obtenir la probabilité de rater la correspondance. Sources et schéma des données : [`docs/node-b-data-schema.md`](docs/node-b-data-schema.md).
+**Nœud B.** Douze modèles LightGBM par quantiles (p10, p50, p90) prévoient le retard du vol entrant, le retard du vol sortant et l'attente aux douanes. Ils sont entraînés sur les vols BTS (U.S. DOT, 2022 à 2026) et les attentes CBP de dix hubs américains. Un fichier de configuration par aéroport (`node_b_ai/configs/airports/atl.json`) décrit les concourses, le trajet entre portes et les étapes au sol ; le nœud B combine ces durées par convolution pour obtenir la probabilité de rater la correspondance. Sources et schéma des données : [`docs/node-b-data-schema.md`](docs/node-b-data-schema.md).
 
 **Edge / Cloud.** L'ingestion des données et l'entraînement se font hors ligne (Cloud simulé) ; le nœud B charge les modèles au démarrage et répond en environ 1 ms par prédiction, sur le site (Edge).
 
@@ -69,18 +91,15 @@ Les tâches sont étudiées sous Rate Monotonic, Deadline Monotonic et Earliest 
 
 ```
 projet-STR/
-├── src/node_b/               # Nœud B : serveur TCP, client, moteur de prédiction
-├── artifacts/node_b/         # Nœud B : modèles LightGBM, manifestes, feature store
-├── configs/airports/         # Nœud B : configuration des aéroports (ATL) et schéma
-├── node_c_sched/             # Nœud C : threads T1–T4, ordonnancement RM/DM/EDF
-├── node_a/                   # Nœud A : vols, portes, bus, sémaphores, scénarios
-├── common/                   # Bibliothèque de messages TCP partagée (C)
-├── scripts/                  # Ingestion des données réelles, benchmark du nœud B
-├── tests/                    # Tests d'intégration du nœud B
-├── experiments/              # Mesures brutes (JSON) par nœud
-├── docs/                     # Énoncé, plan de travail, protocole et schéma des données
-├── Dockerfile                # Image du nœud B
-└── requirements-node-b.txt   # Dépendances du nœud B (versions figées)
+├── run_gui.sh          # Interface de démonstration : lance A, B et C
+├── run_demo.sh         # Démonstration complète dans le terminal
+├── demo/               # Interface web : serveur Python et page
+├── node_a/             # Nœud A : vols, portes, bus, sémaphores, scénarios
+├── node_b_ai/          # Nœud B : serveur IA, modèles LightGBM, configuration ATL, scripts, tests, Dockerfile
+├── node_c_sched/       # Nœud C : threads T1 à T4, ordonnancement RM/DM/EDF
+├── common/             # Bibliothèque de messages TCP partagée (C)
+├── experiments/        # Mesures brutes (JSON), un dossier par nœud
+└── docs/               # Énoncé, plan de travail, protocole, schéma des données, captures
 ```
 
 ## Installation
@@ -90,14 +109,12 @@ projet-STR/
 - Python 3.11 ou plus récent.
 - Pour les nœuds A et C : Linux avec `gcc` et `make`. Sous Windows, utiliser WSL (Ubuntu), car les API POSIX (`pthread`, `clock_nanosleep`, `sem_t`) n'y sont pas disponibles nativement.
 
-**Environnement Python**
+**Environnement Python** (fait automatiquement par `run_gui.sh`)
 
 ```bash
-git clone https://github.com/mohamed-hedi-graba/projet-STR.git
-cd projet-STR
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-node-b.txt
+python -m pip install -r node_b_ai/requirements.txt
 ```
 
 ## Utilisation
@@ -107,12 +124,12 @@ Toutes les commandes se lancent depuis la racine du dépôt.
 **Nœud B (IA)**
 
 ```bash
-PYTHONPATH=src python -m node_b.server                      # écoute sur 127.0.0.1:9102
-PYTHONPATH=src python -m unittest discover -s tests        # tests d'intégration
-PYTHONPATH=src python scripts/benchmark_node_b_tcp.py      # charge : 16 clients, 5 000 requêtes
+PYTHONPATH=node_b_ai/src python -m node_b.server                                    # écoute sur 127.0.0.1:9102
+PYTHONPATH=node_b_ai/src python -m unittest discover -s node_b_ai/tests -t node_b_ai   # tests d'intégration
+PYTHONPATH=node_b_ai/src python node_b_ai/scripts/benchmark_node_b_tcp.py              # charge : 16 clients, 5 000 requêtes
 ```
 
-Avec Docker : `docker build -t node-b .`, puis `docker run -p 9102:9102 node-b`.
+Avec Docker : `docker build -t node-b node_b_ai`, puis `docker run -p 9102:9102 node-b`.
 
 **Nœud C : tâches temps réel** (nœud B démarré)
 
@@ -122,7 +139,7 @@ node_c_sched/rt_tasks --m6 --priority ia --t4-work 30         # priorité guidé
 node_c_sched/rt_tasks --listen 9103 --a-port 9101             # mode distribué avec le nœud A (M7)
 ```
 
-**Démonstration complète A → C → B → C → A** (Linux ou WSL, environnement Python installé)
+**Démonstration dans le terminal, A → C → B → C → A** (environnement Python installé)
 
 ```bash
 ./run_demo.sh prof    # retard de 25 min, G12 indisponible, file de 150 ; aussi : tu701, surcharge, live, bench
