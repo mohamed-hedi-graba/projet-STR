@@ -9,7 +9,7 @@
  *   ALERTE  alerte critique              sporadique  -          50 ms
  *   RX      réception (mode --listen)    sporadique  -          -
  *
- * Le nœud B (src/node_b) répond aux requêtes PREDICT par un PREDICT_RESULT :
+ * Le nœud B (node_b_ai/) répond aux requêtes PREDICT par un PREDICT_RESULT :
  * probabilité de correspondance manquée et niveau LOW, MODERATE, HIGH ou
  * CRITICAL (docs/protocol.md). C est le seul à l'interroger, par T3.
  *

@@ -15,9 +15,9 @@ from node_b.server import build_server
 
 
 ROOT = Path(__file__).resolve().parent.parent
-BUNDLE_DIR = ROOT / "artifacts" / "node_b" / "phase25" / "phase25"
+BUNDLE_DIR = ROOT / "artifacts"
 CONFIGS_DIR = ROOT / "configs" / "airports"
-OUT_PATH = ROOT / "experiments" / "node_b" / "tcp_load_benchmark.json"
+OUT_PATH = ROOT.parent / "experiments" / "node_b_ai" / "tcp_load_benchmark.json"
 
 
 def _make_cases() -> list[dict]:

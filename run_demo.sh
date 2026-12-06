@@ -30,7 +30,7 @@ for port in 9101 9102 9103; do
 done
 
 echo "Démarrage du nœud B (IA) sur 9102..."
-PYTHONPATH=src "$PY" -m node_b.server > "$LOGS/b_$MODE.log" 2>&1 &
+PYTHONPATH=node_b_ai/src "$PY" -m node_b.server > "$LOGS/b_$MODE.log" 2>&1 &
 B_PID=$!
 echo "Démarrage du nœud C (ordonnanceur) sur 9103..."
 node_c_sched/rt_tasks --listen 9103 --a-port 9101 --priority ia --duration 3600000 \

@@ -16,7 +16,7 @@ Depuis la racine du dépôt. Compiler une fois, puis démarrer le nœud B dans u
 
 ```bash
 make -C node_c_sched
-PYTHONPATH=src python -m node_b.server       # nœud B sur 127.0.0.1:9102
+PYTHONPATH=node_b_ai/src python -m node_b.server       # nœud B sur 127.0.0.1:9102
 ```
 
 | Usage | Commande |

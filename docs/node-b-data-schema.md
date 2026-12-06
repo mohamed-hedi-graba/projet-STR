@@ -78,8 +78,8 @@ From the repository root, use Python 3.11 or newer on a host with `curl` and out
 
 ```sh
 python -m pip install pandas pyarrow requests 'urllib3>=2'
-python scripts/ingest_real_data.py bts --output /path/to/phase1
-python scripts/ingest_real_data.py cbp --output /path/to/phase1
+python node_b_ai/scripts/ingest_real_data.py bts --output /path/to/phase1
+python node_b_ai/scripts/ingest_real_data.py cbp --output /path/to/phase1
 ```
 
 Parquet and coverage manifests go under `bts/` and `cbp/`; `checkpoints/` stays on the host and records each verified partition's row count and content hash. Rerun the same command to resume after a source failure.

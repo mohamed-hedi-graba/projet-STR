@@ -20,7 +20,7 @@ from node_b.service.protocol import MAX_FRAME_BYTES
 
 
 ROOT = Path(__file__).resolve().parent.parent
-BUNDLE_DIR = ROOT / "artifacts" / "node_b" / "phase25" / "phase25"
+BUNDLE_DIR = ROOT / "artifacts"
 CONFIGS_DIR = ROOT / "configs" / "airports"
 JFK_STUB = ROOT / "tests" / "fixtures" / "jfk_stub.json"
 

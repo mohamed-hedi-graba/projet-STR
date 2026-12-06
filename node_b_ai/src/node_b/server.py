@@ -26,7 +26,7 @@ from node_b.service.protocol import (
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BUNDLE_DIR = Path(
-    os.environ.get("NODE_B_BUNDLE_DIR", DEFAULT_ROOT / "artifacts" / "node_b" / "phase25" / "phase25")
+    os.environ.get("NODE_B_BUNDLE_DIR", DEFAULT_ROOT / "artifacts")
 )
 DEFAULT_CONFIGS_DIR = Path(
     os.environ.get("NODE_B_CONFIGS_DIR", DEFAULT_ROOT / "configs" / "airports")

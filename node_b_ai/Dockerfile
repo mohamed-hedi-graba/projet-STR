@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src \
     OMP_NUM_THREADS=1 \
-    NODE_B_BUNDLE_DIR=/app/artifacts/node_b/phase25/phase25 \
+    NODE_B_BUNDLE_DIR=/app/artifacts \
     NODE_B_CONFIGS_DIR=/app/configs/airports
 
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
@@ -12,12 +12,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 
 WORKDIR /app
 
-COPY requirements-node-b.txt ./
-RUN pip install --no-cache-dir -r requirements-node-b.txt
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src/ ./src/
 COPY configs/ ./configs/
-COPY artifacts/node_b/phase25/phase25/ ./artifacts/node_b/phase25/phase25/
+COPY artifacts/ ./artifacts/
 
 EXPOSE 9102
 

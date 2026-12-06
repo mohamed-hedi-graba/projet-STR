@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Smart Airport · démonstration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Direction : le tarmac de nuit vu de la tour. Béton graphite, peinture jaune, avions blancs. */
+:root {
+  --deep: #0f1012;
+  --page: #141517;
+  --card: #1a1b1e;
+  --raised: #232427;
+  --hair: rgba(237, 235, 230, 0.08);
+  --text: #edebe6;
+  --text-2: #a4a29d;
+  --muted: #86847f;
+  --paint: #e9b62f;          /* peinture des marquages au sol */
+  --paint-ink: #1d1604;
+  --low: #4cc38a; --moderate: #d6bd4f; --high: #ee8c3a; --critical: #e5484d;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --board: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.page { max-width: 1360px; min-height: 100vh; margin: 0 auto; padding: 16px 32px 32px; display: grid; gap: 24px; align-content: center; }
+
+/* ---------- en-tête */
+header { height: 56px; display: flex; align-items: center; justify-content: space-between; position: relative; }
+.brand { font-size: 17px; font-weight: 600; }
+.brand span { font-weight: 400; color: var(--text-2); margin-left: 12px; }
+.actions { display: flex; gap: 8px; }
+button {
+  font: 500 14px var(--sans); height: 36px; padding: 0 16px; border-radius: 8px; cursor: pointer;
+  color: var(--text); background: var(--raised); border: 1px solid var(--hair);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+}
+button:hover { background: #2b2c30; }
+button:active { transform: scale(0.98); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--paint); outline-offset: 2px; }
+button.primary { background: var(--text); color: #141517; border-color: transparent; }
+button.primary:hover { background: #fff; }
+button.primary.stop { background: var(--raised); color: #f19a9c; border-color: rgba(229, 72, 77, 0.45); }
+
+.events { position: absolute; right: 0; top: 52px; z-index: 10; width: 360px; padding: 16px; border-radius: 14px;
+  background: var(--card); border: 1px solid var(--hair); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  display: grid; gap: 12px; opacity: 0; transform: translateY(-6px); pointer-events: none;
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease); }
+.events.open { opacity: 1; transform: none; pointer-events: auto; }
+.events form { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 14px; color: var(--text-2); }
+.events form .in { display: flex; gap: 8px; align-items: center; }
+.events select, .events input { font: 500 14px var(--sans); color: var(--text); background: var(--raised); border: 1px solid var(--hair); border-radius: 8px; height: 36px; padding: 0 8px; }
+.events input { width: 72px; }
+.rush { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.rush button { width: 100%; }
+.rush span { font-size: 13px; color: var(--text-2); }
+#depot-lbl.empty { fill: #f19a9c; }
+
+/* ---------- le tarmac */
+.apron { position: relative; border-radius: 20px; overflow: hidden; background: var(--deep); border: 1px solid var(--hair); }
+.apron svg { display: block; width: 100%; height: auto; }
+.story { position: absolute; left: 40px; top: 40px; width: 380px; }
+.story .t { font: 500 14px var(--sans); color: var(--paint); margin-bottom: 8px; }
+.story h1 { margin: 0; font-size: 36px; line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; }
+.story p { margin: 12px 0 0; font-size: 15px; color: var(--text-2); }
+.story h1.enter { animation: rise 400ms var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- la ligne des trois nœuds */
+.line { position: relative; display: grid; grid-template-columns: auto 1fr auto 1fr auto; align-items: center; gap: 20px; padding: 0 8px; }
+.node { display: flex; align-items: center; gap: 12px; min-width: 250px; }
+.node .letter { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font: 600 22px var(--board);
+  background: var(--raised); color: var(--text-2); border: 1px solid var(--hair); transition: background-color 250ms var(--ease), color 250ms var(--ease); }
+.node.speak .letter { background: var(--paint); color: var(--paint-ink); border-color: transparent; }
+.node b { display: block; font-size: 15px; font-weight: 500; }
+.node small { display: block; font-size: 13px; color: var(--text-2); }
+.chips { display: flex; gap: 4px; margin-top: 2px; }
+.chip { font: 500 12px var(--sans); padding: 0 6px; height: 20px; line-height: 20px; border-radius: 4px; background: var(--raised); color: var(--muted);
+  transition: background-color 200ms var(--ease), color 200ms var(--ease); }
+.chip.on { background: var(--paint); color: var(--paint-ink); }
+.wire { position: relative; height: 40px; }
+.wire::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(237, 235, 230, 0.14); }
+.msg { position: absolute; top: 50%; left: 0; height: 28px; line-height: 28px; padding: 0 10px; border-radius: 6px; white-space: nowrap;
+  background: var(--paint); color: var(--paint-ink); font: 600 15px var(--board); letter-spacing: 0.02em; }
+
+/* ---------- le tableau des arrivées */
+.board { background: #08090a; border-radius: 16px; padding: 20px 24px; border: 1px solid var(--hair); }
+.board-top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+.board-top h2 { margin: 0; font: 600 26px var(--board); color: var(--paint); }
+.board-top h2 span { font: 400 14px var(--sans); color: var(--text-2); margin-left: 12px; }
+.grid { display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; column-gap: 20px; row-gap: 8px; font-size: 26px; }
+.grid .h { font: 500 15px var(--board); color: var(--paint); }
+.flaps { display: inline-flex; gap: 2px; }
+.flap { position: relative; width: 0.74em; height: 1.3em; display: inline-grid; place-items: center; border-radius: 3px;
+  background: linear-gradient(#1d1e21 0 50%, #17181b 50% 100%); font: 600 1em/1 var(--board); color: #f3efe4; }
+.flap::after { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: #050506; }
+.flap.blank { background: #0e0f11; }
+.flap.turn { animation: turn 80ms linear; }
+@keyframes turn { 50% { transform: scaleY(0.1); } }
+.clock .flap { color: var(--paint); }
+.clock { font-size: 26px; }
+.row { display: contents; }
+.t-LOW .rk .flap, .t-LOW .st .flap { color: var(--low); }
+.t-MODERATE .rk .flap, .t-MODERATE .st .flap { color: var(--moderate); }
+.t-HIGH .rk .flap, .t-HIGH .st .flap { color: var(--high); }
+.t-CRITICAL .rk .flap, .t-CRITICAL .st .flap { color: var(--critical); }
+
+@media (max-width: 1100px) {
+  .page { padding: 12px 16px 24px; }
+  .story { position: static; width: auto; padding: 20px; }
+  .story h1 { font-size: 26px; }
+  .line { grid-template-columns: 1fr; }
+  .wire { height: 24px; }
+  .grid { font-size: 14px; column-gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .flap.turn, .story h1.enter { animation: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="brand">AI Smart Airport<span>Atlanta, concourse T, nuit du samedi</span></div>
+    <div class="actions">
+      <button id="btn-events" aria-expanded="false">Événement</button>
+      <button class="primary" id="btn-main">Lancer la démo</button>
+    </div>
+    <div class="events" id="events">
+      <form id="f-delay"><span>Retard</span><span class="in"><select id="d-flight"><option>TU701</option><option>TU702</option><option>TU703</option></select><input type="number" id="d-min" value="40" min="0" max="300"> min</span><button>Envoyer</button></form>
+      <form id="f-gate"><span>Fermer la porte</span><span class="in"><select id="g-gate"><option>G12</option><option>G15</option><option>G18</option></select></span><button>Envoyer</button></form>
+      <div class="rush"><button id="btn-rush">Trois vols critiques en même temps</button><span>6 bus demandés, 5 disponibles</span></div>
+      <form id="f-queue"><span>File au contrôle</span><span class="in"><input type="number" id="q-n" value="300" min="0" max="5000"></span><button>Envoyer</button></form>
+    </div>
+  </header>
+
+  <section class="apron">
+    <svg viewBox="0 0 1280 400" id="scene" role="img" aria-label="Tarmac du concourse T vu de dessus, portes G12, G15 et G18">
+      <defs>
+        <pattern id="slabs" width="64" height="64" patternUnits="userSpaceOnUse">
+          <path d="M64 0H0V64" fill="none" stroke="rgba(237,235,230,0.035)" stroke-width="1"/>
+        </pattern>
+        <pattern id="barrier" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="8" height="16" fill="#e5484d"/><rect x="8" width="8" height="16" fill="#efe9de"/>
+        </pattern>
+        <g id="jet">
+          <rect x="-8" y="-76" width="16" height="152" rx="8" fill="#e8e5de"/>
+          <path d="M-8 -12 L-72 22 L-72 32 L-8 14 Z M8 -12 L72 22 L72 32 L8 14 Z" fill="#d9d5cc"/>
+          <rect x="-40" y="2" width="9" height="20" rx="4" fill="#b8b4ab"/><rect x="31" y="2" width="9" height="20" rx="4" fill="#b8b4ab"/>
+          <path d="M-5 54 L-30 70 L-30 77 L-5 69 Z M5 54 L30 70 L30 77 L5 69 Z" fill="#d9d5cc"/>
+          <rect x="-2.5" y="44" width="5" height="30" rx="2" fill="#c8102e"/>
+          <path d="M-5 -66 Q0 -74 5 -66 L4 -62 L-4 -62 Z" fill="#2a3038"/>
+        </g>
+        <g id="bus">
+          <rect x="-7" y="-16" width="14" height="32" rx="3" fill="#dcd8cf"/>
+          <rect x="-4" y="-11" width="8" height="20" rx="1.5" fill="#3a4049"/>
+          <rect x="-5" y="-15" width="10" height="3" rx="1" fill="#e9b62f"/>
+        </g>
+      </defs>
+      <rect width="1280" height="400" fill="#121315"/>
+      <rect width="1280" height="400" fill="url(#slabs)"/>
+
+      <!-- route de service et dépôt des bus -->
+      <line x1="40" y1="372" x2="1280" y2="372" stroke="rgba(237,235,230,0.18)" stroke-width="1" stroke-dasharray="10 10"/>
+      <text x="40" y="342" fill="#86847f" font-size="12" font-family="IBM Plex Sans" id="depot-lbl">Dépôt des bus</text>
+
+      <!-- voie de circulation -->
+      <line x1="430" y1="320" x2="1280" y2="320" stroke="#e9b62f" stroke-width="3" opacity="0.8"/>
+
+      <!-- terminal -->
+      <rect x="440" y="0" width="840" height="60" fill="#25272b"/>
+      <rect x="440" y="52" width="840" height="8" fill="#30353d"/>
+      <text x="464" y="34" fill="#a4a29d" font-size="13" font-family="IBM Plex Sans">Concourse T</text>
+
+      <g id="stands"></g>
+      <g id="vehicles"></g>
+    </svg>
+    <div class="story">
+      <div class="t" id="when">10:04</div>
+      <h1 id="head">TU701 arrive de Chicago, 35 passagers ont une correspondance pour Miami</h1>
+      <p id="sub">Lancez la démo pour suivre ce que font les trois programmes</p>
+    </div>
+  </section>
+
+  <section class="line">
+    <div class="node" id="n-A"><div class="letter">A</div><div><b>Vols et portes</b><small id="a-status">3 portes, 5 bus</small></div></div>
+    <div class="wire" id="w-AC"></div>
+    <div class="node" id="n-C"><div class="letter">C</div><div><b>Ordonnanceur temps réel</b><div class="chips" id="chips"></div></div></div>
+    <div class="wire" id="w-CB"></div>
+    <div class="node" id="n-B"><div class="letter">B</div><div><b>Intelligence artificielle</b><small id="b-status">LightGBM, vols réels</small></div></div>
+  </section>
+
+  <section class="board">
+    <div class="board-top"><h2>Arrivées<span>Correspondances à Atlanta</span></h2><span class="clock" id="clock"></span></div>
+    <div class="grid" id="board"></div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const fmt = (x, d = 1) => Number(x).toFixed(d).replace(".", ",");
+const pctBoard = (p) => (p >= 0.9995 ? "100" : fmt(p * 100)) + "%";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const FLIGHTS = {
+  TU701: { from: "CHICAGO", hall: "T", to: "MIAMI", pax: 35 },
+  TU702: { from: "DALLAS", hall: "B", to: "BOSTON", pax: 24 },
+  TU703: { from: "NEW YORK", hall: "A", to: "LOS ANGELES", pax: 28 },
+};
+const TIER_FR = { LOW: "faible", MODERATE: "modéré", HIGH: "élevé", CRITICAL: "critique" };
+const STATUS = { PRIORITY_PLAN: "PRIORITAIRE", REINFORCED_MONITORING: "SURVEILLANCE", NOTIFY: "PASSAGERS AVISÉS", NORMAL_FOLLOW_UP: "NORMAL", CAUTIOUS_PRIORITY: "PRUDENCE" };
+const COLS = [["Vol", 5, "vol"], ["Provenance", 8, "de"], ["Hall", 1, "hall"], ["Retard", 3, "dl"], ["Correspondance", 11, "to"], ["Porte", 3, "gt"], ["Risque", 5, "rk"], ["Statut", 16, "st"]];
+const STANDS = { G12: 620, G15: 880, G18: 1140 };     // abscisse de chaque poste de stationnement
+const PARK_Y = 150, TAXI_Y = 320, ROAD_Y = 372;
+const TASKS = ["ALERTE", "T4", "T1", "T3", "T2", "RX"];
+
+/* ---------------- tableau à palettes */
+const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+function makeFlaps(el, n) { el.classList.add("flaps"); for (let i = 0; i < n; i++) { const s = document.createElement("span"); s.className = "flap blank"; s.textContent = " "; el.appendChild(s); } }
+function setFlaps(el, text, animate) {
+  const n = el.children.length, target = String(text).toUpperCase().padEnd(n).slice(0, n);
+  [...el.children].forEach((c, i) => {
+    const want = target[i];
+    if (c.textContent === want) return;
+    const tok = (c._tok = Symbol());
+    const land = () => { c.textContent = want; c.classList.toggle("blank", want === " "); };
+    if (!animate || reduce) return land();
+    c.classList.remove("blank");
+    const spins = 4 + Math.floor(Math.random() * 4) + Math.floor(i / 2);
+    let k = 0;
+    const tick = () => {
+      if (c._tok !== tok) return;
+      c.classList.remove("turn"); void c.offsetWidth; c.classList.add("turn");
+      if (++k >= spins) return land();
+      c.textContent = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      setTimeout(tick, 60);
+    };
+    setTimeout(tick, i * 22);
+  });
+}
+const cell = {};
+function buildBoard() {
+  const g = $("board");
+  g.innerHTML = COLS.map(([h]) => `<div class="h">${h}</div>`).join("");
+  for (const id of Object.keys(FLIGHTS)) {
+    const row = document.createElement("div"); row.className = "row"; row.id = "row-" + id; cell[id] = {};
+    for (const [, n, key] of COLS) { const c = document.createElement("div"); c.className = key; makeFlaps(c, n); row.appendChild(c); cell[id][key] = c; }
+    g.appendChild(row);
+  }
+}
+const put = (id, key, v, a) => cell[id] && setFlaps(cell[id][key], v, a);
+const tier = (id, t) => { const r = $("row-" + id); if (r) r.className = "row" + (t ? " t-" + t : ""); };
+
+/* ---------------- tarmac : postes, avion, bus */
+function svg(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
+function buildStands() {
+  const g = $("stands");
+  for (const [name, x] of Object.entries(STANDS)) {
+    const s = svg("g", { id: "stand-" + name }, g);
+    svg("path", { d: `M${x - 150} ${TAXI_Y} Q${x} ${TAXI_Y} ${x} ${TAXI_Y - 90} L${x} 96`, fill: "none", stroke: "#e9b62f", "stroke-width": 2.5, opacity: 0.55 }, s);
+    svg("rect", { x: x - 18, y: 82, width: 36, height: 4, fill: "#e9b62f", opacity: 0.8 }, s);
+    svg("line", { x1: x - 78, y1: 66, x2: x - 14, y2: 104, stroke: "#3a3f47", "stroke-width": 12, "stroke-linecap": "round" }, s);
+    svg("circle", { cx: x - 78, cy: 66, r: 10, fill: "#30343b" }, s);
+    const num = svg("text", { x: x + 52, y: 300, fill: "#e9b62f", "font-size": 64, "font-family": "Barlow Condensed", "font-weight": 600, opacity: 0.22, class: "num" }, s);
+    num.textContent = name.slice(1);
+    const bar = svg("g", { class: "barrier", opacity: 0 }, s);
+    svg("rect", { x: x - 78, y: 196, width: 156, height: 10, rx: 2, fill: "url(#barrier)" }, bar);
+    const lbl = svg("text", { x, y: 228, "text-anchor": "middle", fill: "#f19a9c", "font-size": 13, "font-family": "IBM Plex Sans" }, bar);
+    lbl.textContent = "Porte fermée";
+    s.style.transition = "opacity 300ms";
+  }
+}
+function renderStands() {
+  for (const name of Object.keys(STANDS)) {
+    const s = $("stand-" + name);
+    s.querySelector(".barrier").setAttribute("opacity", closed[name] ? 1 : 0);
+    const n = s.querySelector(".num");
+    n.setAttribute("fill", closed[name] ? "#e5484d" : "#e9b62f");
+  }
+}
+
+function place(el, p) { el.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.h.toFixed(1)})`); }
+const lerp = (a, b, t) => a + (b - a) * t;
+const heading = (dx, dy) => (Math.atan2(dx, -dy) * 180) / Math.PI;     // 0 = vers le haut, 90 = vers la droite
+function line(a, b, h) { return { len: Math.hypot(b.x - a.x, b.y - a.y), at: (t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), h: h ?? heading(b.x - a.x, b.y - a.y) }) }; }
+function quad(a, c, b, hOverride) {
+  const at = (t) => {
+    const x = (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t * t * b.x, y = (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t * t * b.y;
+    const dx = 2 * (1 - t) * (c.x - a.x) + 2 * t * (b.x - c.x), dy = 2 * (1 - t) * (c.y - a.y) + 2 * t * (b.y - c.y);
+    return { x, y, h: hOverride ? hOverride(t) : heading(dx, dy) };
+  };
+  let len = 0, p = at(0);
+  for (let i = 1; i <= 20; i++) { const q = at(i / 20); len += Math.hypot(q.x - p.x, q.y - p.y); p = q; }
+  return { len, at };
+}
+const reversed = (pieces) => pieces.slice().reverse().map((p) => ({ len: p.len, at: (t) => { const q = p.at(1 - t); return { ...q, h: q.h + 180 }; } }));
+function drive(el, pieces, ms, animate) {
+  if (!animate || reduce) { place(el, pieces[pieces.length - 1].at(1)); return Promise.resolve(); }
+  const total = pieces.reduce((s, p) => s + p.len, 0), start = performance.now();
+  const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+  return new Promise((done) => {
+    const frame = (now) => {
+      const u = Math.min(1, (now - start) / ms);
+      let d = ease(u) * total;
+      for (const p of pieces) { if (d <= p.len || p === pieces[pieces.length - 1]) { place(el, p.at(p.len ? Math.min(1, d / p.len) : 1)); break; } d -= p.len; }
+      u < 1 ? requestAnimationFrame(frame) : done();
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+const planes = {};
+function ensurePlane(flight, gate) {
+  if (planes[flight]) return planes[flight];
+  const g = svg("g", { id: "pl-" + flight }, $("vehicles"));
+  svg("use", { href: "#jet" }, g);
+  const tag = svg("text", { x: 0, y: 104, "text-anchor": "middle", fill: "#edebe6", "font-size": 13, "font-family": "IBM Plex Sans", "font-weight": 500 }, g);
+  tag.textContent = flight;
+  planes[flight] = { el: g, gate };
+  place(g, { x: STANDS[gate], y: PARK_Y, h: 0 });
+  return planes[flight];
+}
+async function taxi(flight, to, animate) {
+  const pl = planes[flight];
+  if (!pl) { ensurePlane(flight, to); return; }
+  const from = pl.gate; pl.gate = to;
+  if (from === to) return;
+  const x0 = STANDS[from], x1 = STANDS[to], s = Math.sign(x1 - x0);
+  const pieces = [
+    quad({ x: x0, y: PARK_Y }, { x: x0, y: TAXI_Y }, { x: x0 + 90 * s, y: TAXI_Y }, (t) => lerp(0, 90 * s, t)),   // repoussage
+    line({ x: x0 + 90 * s, y: TAXI_Y }, { x: x1 - 140 * s, y: TAXI_Y }),
+    quad({ x: x1 - 140 * s, y: TAXI_Y }, { x: x1, y: TAXI_Y }, { x: x1, y: TAXI_Y - 100 }),
+    line({ x: x1, y: TAXI_Y - 100 }, { x: x1, y: PARK_Y }),
+  ];
+  // le texte suit l'avion mais reste lisible : on le garde droit
+  const tag = pl.el.querySelector("text");
+  tag.setAttribute("opacity", 0);
+  await drive(pl.el, pieces, 4600, animate);
+  tag.setAttribute("opacity", 1);
+}
+function busRoute(slot, x) {
+  const home = { x: 70 + slot * 42, y: ROAD_Y }, stop = { x: x - 104, y: 236 };
+  return [line(home, { x: stop.x - 40, y: ROAD_Y }), quad({ x: stop.x - 40, y: ROAD_Y }, { x: stop.x, y: ROAD_Y }, { x: stop.x, y: ROAD_Y - 40 }), line({ x: stop.x, y: ROAD_Y - 40 }, stop)];
+}
+const buses = [];
+function buildBuses() {
+  for (let i = 0; i < 5; i++) {
+    const g = svg("g", {}, $("vehicles")); svg("use", { href: "#bus" }, g);
+    place(g, { x: 70 + i * 42, y: ROAD_Y, h: 90 });
+    buses.push({ el: g, busy: false });
+  }
+}
+async function sendBus(flight, animate) {
+  const pl = planes[flight], b = buses.find((x) => !x.busy);
+  if (!b || !animate || reduce) return;
+  b.busy = true; renderA();
+  const slot = buses.indexOf(b);
+  const route = pl ? busRoute(slot, STANDS[pl.gate]) : [line({ x: 70 + slot * 42, y: ROAD_Y }, { x: 1320, y: ROAD_Y })];
+  await drive(b.el, route, 2200, true);
+  await sleep(900);
+  await drive(b.el, reversed(route), 2200, true);
+  place(b.el, { x: 70 + slot * 42, y: ROAD_Y, h: 90 });
+  b.busy = false; renderA();
+}
+function renderA() {
+  const atDepot = buses.filter((b) => !b.busy).length;
+  $("depot-lbl").textContent = atDepot ? "Dépôt des bus" : "Dépôt des bus : vide";
+  $("depot-lbl").classList.toggle("empty", !atDepot);
+  const free = Object.keys(STANDS).filter((g) => !closed[g] && !Object.values(planes).some((p) => p.gate === g)).length;
+  $("a-status").textContent = `${free} porte${free > 1 ? "s" : ""} libre${free > 1 ? "s" : ""}, ${buses.filter((b) => !b.busy).length} bus au dépôt`;
+}
+
+/* ---------------- récit et ligne des nœuds */
+let muted = false;
+function tell(head, sub, speaker, a) {
+  if (muted) return;
+  const h = $("head");
+  h.textContent = head; $("sub").textContent = sub || "";
+  h.classList.remove("enter"); if (a) { void h.offsetWidth; h.classList.add("enter"); }
+  for (const n of ["A", "B", "C"]) $("n-" + n).classList.toggle("speak", n === speaker);
+}
+function renderChips() { $("chips").innerHTML = TASKS.map((t) => `<span class="chip" id="chip-${t}">${t}</span>`).join(""); }
+function lightTask(t, ms = 2600) { const c = $("chip-" + t); if (!c || !animating) return; c.classList.add("on"); clearTimeout(c._t); c._t = setTimeout(() => c.classList.remove("on"), ms); }
+async function travel(wire, dir, label, a) {
+  if (!a || reduce) return;
+  const w = $(wire), m = document.createElement("div");
+  m.className = "msg"; m.textContent = label; w.appendChild(m);
+  const span = w.offsetWidth - m.offsetWidth, [x0, x1] = dir > 0 ? [0, span] : [span, 0];
+  await m.animate([{ transform: `translate(${x0}px,-50%)`, opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { transform: `translate(${x1}px,-50%)`, opacity: 0 }],
+    { duration: 1800, easing: "cubic-bezier(0.65, 0, 0.35, 1)" }).finished.catch(() => {});
+  m.remove();
+}
+
+/* ---------------- un événement devient une étape */
+const flightOf = (s) => (String(s || "").match(/TU\d{3}|[A-Z]{2}\d{2,4}/) || [""])[0];
+const LOG_RE = /^\[\s*[\d.]+ ms\]\s+(\S+)\s+(.*)$/;
+let gates, closed, lastLatency;
+
+function stepFor(ev) {
+  if (ev.k === "msg") {
+    const m = ev.msg, p = m.payload || {};
+    if (ev.link === "A->C") {
+      const s = m.type === "FLIGHT_DELAY" ? [`${p.flight_id} annonce ${p.delay_min} min de retard`, "A transmet l'information à C"]
+        : m.type === "GATE_UNAVAILABLE" ? [`La porte ${p.gate} est hors service`, "A transmet l'information à C"]
+        : m.type === "QUEUE_UPDATE" ? [`${p.queue_people} personnes au contrôle de sécurité`, "A transmet l'information à C"] : null;
+      if (!s) return null;
+      return async (a) => {
+        tell(s[0], s[1], "A", a);
+        if (m.type === "FLIGHT_DELAY") put(p.flight_id, "dl", "+" + p.delay_min, a);
+        if (m.type === "GATE_UNAVAILABLE") { closed[p.gate] = true; renderStands(); renderA(); }
+        lightTask("RX");
+        await travel("w-AC", 1, m.type.replace("_", " "), a);
+      };
+    }
+    if (ev.link === "C->B" && m.type === "PREDICT") return async (a) => {
+      const f = flightOf(m.request_id);
+      tell(`C demande à l'IA si les passagers de ${f} risquent de rater leur avion`, `Escale de ${m.scheduled_layover_min} min, du hall ${m.arrival_concourse} au hall ${m.departure_concourse}`, "C", a);
+      lightTask("T3", 4400);
+      await travel("w-CB", 1, "PREDICT", a);
+    };
+    if (ev.link === "B->C" && m.type === "PREDICT_RESULT") return async (a) => {
+      const f = flightOf(m.request_id), pct = fmt(m.miss_probability * 100), p50 = m.slack_minutes?.p50;
+      $("b-status").textContent = `${f} : ${pct} %, réponse en ${fmt(ev.rtt_ms, 1)} ms`;
+      tell(`Risque de correspondance manquée : ${pct} %`, p50 < 0 ? `Il manquerait environ ${fmt(-p50, 0)} min aux passagers` : `Il resterait environ ${fmt(p50, 0)} min de marge`, "B", a);
+      await travel("w-CB", -1, `${pct} %`, a);
+      put(f, "rk", pctBoard(m.miss_probability), a); tier(f, m.risk_tier);
+    };
+    if (ev.link === "C->A" && m.type === "DECISION") return async (a) => {
+      const f = p.flight_id;
+      const head = p.gate_action === "REASSIGN" ? `C réserve la porte ${p.gate} pour ${f}`
+        : p.action === "PRIORITY_PLAN" ? `C lance le plan prioritaire pour ${f}`
+        : p.action === "REINFORCED_MONITORING" ? `C place ${f} sous surveillance renforcée`
+        : p.action === "NORMAL_FOLLOW_UP" ? `${f} garde un suivi normal` : `C traite ${f} par prudence`;
+      tell(head, "Décision prise en moins de 100 ms, envoyée à A", "C", a);
+      lightTask("T4");
+      await travel("w-AC", -1, "DECISION", a);
+      put(f, "st", STATUS[p.action] || p.action, a);
+      if (p.gate) put(f, "gt", p.gate, a);
+      if (p.risk != null) { put(f, "rk", pctBoard(p.risk), a); tier(f, p.risk_level); }
+    };
+    return null;
+  }
+  if (ev.k !== "log") return null;
+  const line_ = ev.text;
+  let g;
+  if (ev.node === "A") {
+    if ((g = line_.match(/^\s+portes :(.*)\(sémaphore/))) return async () => {
+      for (const [, gt, v] of g[1].matchAll(/(G\d+)=(\S+)/g)) {
+        closed[gt] = v === "FERMÉE";
+        if (v !== "libre" && v !== "FERMÉE" && STANDS[gt]) ensurePlane(v, gt);
+      }
+      renderStands(); renderA();
+    };
+    const m = line_.match(LOG_RE); if (!m) return null;
+    const [, tag, text] = m;
+    if (tag === "C->A" && (g = text.match(/décision : ([\d.]+) ms\]/))) { const v = +g[1]; return async () => { lastLatency = v; }; }
+    if (tag === "PORTE" && (g = text.match(/^(G\d+) réservée pour (\S+)/))) return async (a) => {
+      tell(`${g[2]} quitte la porte G12 et roule vers ${g[1]}`, "A réserve la porte avec un sémaphore : aucun autre vol ne peut la prendre", "A", a);
+      await taxi(g[2], g[1], a); renderA();
+      if (a) await sleep(600);
+    };
+    if (tag === "BUS" && /aucun bus libre/.test(text)) return async (a) => {
+      tell("Plus aucun bus : la 6e demande abandonne après 200 ms", "Le sémaphore compte 5 bus. Il n'y en a jamais plus de 5 en route en même temps", "A", a);
+      if (a) await sleep(7000);
+    };
+    if (tag === "BUS" && (g = text.match(/^(\S+) groupe/))) { const f = g[1]; return async (a) => { sendBus(f, a); if (a) await sleep(250); }; }
+    if (tag === "NOTIF" && (g = text.match(/de (\S+) \((\d+)\)/))) return async (a) => {
+      tell(`Les ${g[2]} passagers de ${g[1]} sont prévenus`, lastLatency != null ? `Décision reçue par A ${fmt(lastLatency, 1)} ms après l'événement` : "A applique la décision", "A", a);
+      if (a) await sleep(2600);
+    };
+  }
+  if (ev.node === "C") {
+    const m = line_.match(LOG_RE); if (!m) return null;
+    const [, tag, text] = m;
+    if (tag === "ALERTE" && (g = text.match(/vol (\S+) à réaffecter/))) return async (a) => {
+      tell(`Alerte : ${g[1]} doit changer de porte`, "La tâche d'alerte passe avant toutes les autres, deadline de 50 ms", "C", a);
+      lightTask("ALERTE", 3000);
+      if (a) await sleep(2600);
+    };
+    if (tag === "T2" && (g = text.match(/attente estimée ([\d.]+) min/))) return async (a) => {
+      tell(`Attente au contrôle : environ ${fmt(+g[1], 0)} min`, "Le risque des vols ne change pas, il dépend des retards", "C", a);
+      lightTask("T2", 3000);
+      if (a) await sleep(2800);
+    };
+  }
+  return null;
+}
+
+/* ---------------- lecture dans l'ordre, annulable */
+let gen = 0, chain = Promise.resolve(), animating = true, running = false;
+let rushEnd = -1;
+function enqueue(ev) {
+  const play = stepFor(ev); if (!play) return;
+  if (ev.t <= rushEnd && animating) {
+    const isBus = ev.k === "log" && / BUS /.test(ev.text) && !/aucun bus libre/.test(ev.text);
+    if (isBus) { play(true); return; }                       // les bus partent tout de suite, ensemble
+    if (!(ev.k === "log" && /aucun bus libre/.test(ev.text))) { muted = true; play(false); muted = false; return; }  // tableau mis à jour d'un coup
+  }
+  const g = gen;
+  chain = chain.then(async () => { if (g !== gen) return; await play(animating); if (g === gen && animating) await sleep(800); });
+}
+function resetView(head, sub, a) {
+  gen += 1; chain = Promise.resolve();
+  document.querySelectorAll(".msg").forEach((m) => m.remove());
+  for (const f of Object.keys(planes)) { planes[f].el.remove(); delete planes[f]; }
+  buses.forEach((b, i) => { b.busy = false; place(b.el, { x: 70 + i * 42, y: ROAD_Y, h: 90 }); });
+  gates = {}; closed = {}; lastLatency = null;
+  ensurePlane("TU701", "G12");
+  renderStands(); renderA(); renderChips();
+  $("b-status").textContent = "LightGBM, vols réels";
+  for (const [id, f] of Object.entries(FLIGHTS)) {
+    tier(id, null);
+    put(id, "vol", id, a); put(id, "de", f.from, a); put(id, "hall", f.hall, a); put(id, "to", f.to, a);
+    put(id, "dl", "", a); put(id, "gt", id === "TU701" ? "G12" : "", a); put(id, "rk", "", a); put(id, "st", "A L'HEURE", a);
+  }
+  setFlaps($("clock"), "10:04", a); $("when").textContent = "10:04";
+  tell(head, sub, null, a);
+}
+function setRunning(r) { running = r; const b = $("btn-main"); b.textContent = r ? "Arrêter" : "Lancer la démo"; b.classList.toggle("stop", r); }
+const INTRO = ["TU701 arrive de Chicago, 35 passagers ont une correspondance pour Miami", "Lancez la démo pour suivre ce que font les trois programmes"];
+
+function handle(ev) {
+  if (ev.k === "msg" || ev.k === "log") enqueue(ev);
+  else if (ev.k === "scene") { const g = gen; chain = chain.then(() => { if (g === gen) { setFlaps($("clock"), ev.clock, animating); $("when").textContent = ev.clock; } }); }
+  else if (ev.k === "scenario") setRunning(ev.state === "start");
+  else if (ev.k === "rush") {
+    rushEnd = ev.t + 2500;
+    gen += 1; chain = Promise.resolve();
+    tell("Trois vols deviennent critiques en même temps", "Chacun demande 2 bus : 6 bus pour 5 disponibles", "A", animating);
+  }
+  else if (ev.k === "reset") { setRunning(false); resetView("Démo arrêtée", "Les programmes redémarrent", true); }
+  else if (ev.k === "ready") tell(INTRO[0], INTRO[1], null, true);
+}
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    if (ev.k !== "replay") return handle(ev);
+    animating = false;
+    resetView(INTRO[0], INTRO[1], false);
+    const s = ev.events.filter((x) => x.k === "scenario").pop();
+    setRunning(s ? s.state === "start" : false);
+    ev.events.forEach((x) => x.k !== "scenario" && handle(x));
+    chain = chain.then(() => { animating = true; });
+  };
+}
+
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+$("btn-main").onclick = () => {
+  if (running) { setRunning(false); resetView("Démo arrêtée", "Les programmes redémarrent", true); post("/reset"); }
+  else { setRunning(true); $("events").classList.remove("open"); post("/scenario"); }
+};
+$("btn-events").onclick = () => { const o = $("events").classList.toggle("open"); $("btn-events").setAttribute("aria-expanded", o); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("events").classList.remove("open"); });
+const send = (cmd) => { post("/cmd", { cmd }); $("events").classList.remove("open"); };
+$("f-delay").onsubmit = (e) => { e.preventDefault(); send(`delay ${$("d-flight").value} ${+$("d-min").value}`); };
+$("f-gate").onsubmit = (e) => { e.preventDefault(); send(`gate ${$("g-gate").value} down`); };
+$("btn-rush").onclick = () => { post("/rush"); $("events").classList.remove("open"); };
+$("f-queue").onsubmit = (e) => { e.preventDefault(); send(`queue ${+$("q-n").value}`); };
+
+makeFlaps($("clock"), 5);
+buildBoard(); buildStands(); buildBuses();
+resetView(INTRO[0], INTRO[1], false);
+connect();
+</script>
+</body>
+</html>
