@@ -4,12 +4,12 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![C](https://img.shields.io/badge/C-POSIX%20threads-A8B9CC?logo=c&logoColor=black)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-1.8.0-F7931E?logo=scikitlearn&logoColor=white)
+![LightGBM](https://img.shields.io/badge/LightGBM-4.6.0-02569B)
 
 
 Projet du module **Systèmes Temps Réel**, INSAT, Université de Carthage.
 
-Un aéroport simulé reçoit des événements en continu : retards de vols, portes indisponibles, files d'attente au contrôle de sécurité. Le système **prédit par IA** le risque qu'un groupe de passagers manque sa correspondance. Il **ordonnance** les tâches critiques sous contraintes de deadline (RM, DM, EDF), **protège les ressources partagées** (portes, bus) par sémaphores et **décide** de l'action à mener : nouvelle porte, trajet passager, notification.
+Un aéroport simulé reçoit des événements en continu : retards de vols, portes indisponibles, files d'attente au contrôle de sécurité. Le système estime par IA la probabilité qu'un groupe de passagers manque sa correspondance, à partir de modèles entraînés sur des données réelles de vols américains. Il ordonnance les tâches critiques sous contraintes de deadline (RM, DM, EDF), protège les ressources partagées (portes, bus) et décide de l'action à mener : nouvelle porte, trajet passager, notification.
 
 > L'IA aide à décider ce qui est important ; l'ordonnanceur garantit les contraintes temporelles.
 
@@ -17,70 +17,77 @@ Un aéroport simulé reçoit des événements en continu : retards de vols, port
 
 ## Scénario de référence
 
-Le vol **TU701** devait arriver à 10 h 20 à la porte G12 ; 35 de ses 240 passagers ont une correspondance à 11 h 15.
+Le vol **TU701** devait arriver à 10 h 20 à la porte G12, au hub d'Atlanta (ATL) ; 35 passagers ont une correspondance à 11 h 00, du concourse T au concourse F.
 
-| Heure | Événement | Réaction attendue |
+| Heure | Événement | Réaction du système |
 |---|---|---|
-| 10:05 | TU701 annonce un retard de 20 min | Détection, puis prédiction du risque |
-| 10:06 | La porte G12 devient indisponible | Alerte critique, recherche d'une nouvelle porte |
-| 10:07 | File de 120 personnes au contrôle de sécurité | Mise à jour du temps d'attente |
-| 10:08 | L'IA estime le risque de correspondance manquée à **~89 %** | TU701 devient prioritaire |
-| — | Le nœud décisionnel réserve **G15** | Trajet passagers et notification |
+| 10:05 | TU701 annonce un retard de 20 min | Le nœud B estime le risque à **81,7 %** (`CRITICAL`) : plan prioritaire |
+| 10:06 | La porte G12 devient indisponible | Alerte critique, puis réservation de **G15** |
+| 10:07 | File de 150 personnes au contrôle de sécurité | Attente au contrôle portée à 15 min |
+| 10:08 | Le retard passe à 25 min | Risque de **88,4 %**, plan maintenu |
 
-En surcharge (retard de 25 min, file de 150 personnes), le risque prédit monte à **98,8 %**.
+Deux autres vols servent à tester la priorité guidée par l'IA : TU703 (47,3 %, `HIGH`) et TU702 (5,4 %, `LOW`).
 
 ## Architecture
 
-Le système est réparti sur trois nœuds qui échangent des messages JSON par TCP.
+Le système est réparti sur trois nœuds qui échangent des lignes JSON par TCP. Le nœud C est le seul à interroger le nœud B.
 
 ```mermaid
 flowchart LR
-    A["<b>Nœud A</b><br/>Flight Monitor<br/><i>C · pthreads · sémaphores</i>"]
-    B["<b>Nœud B</b><br/>AI Predictor<br/><i>Python · scikit-learn</i><br/>:9102"]
-    C["<b>Nœud C</b><br/>Decision / Scheduler<br/><i>C · pthreads · RM/DM/EDF</i><br/>:9103"]
-    A -- "FLIGHT_DELAY" --> B
-    B -- "RISK_RESULT" --> C
-    C -- "DECISION<br/>(porte, trajet, notification)" --> A
+    A["<b>Nœud A</b><br/>Flight Monitor<br/><i>C · pthreads · sémaphores</i><br/>:9101"]
+    C["<b>Nœud C</b><br/>Decision / Scheduler<br/><i>C · pthreads · DM</i><br/>:9103"]
+    B["<b>Nœud B</b><br/>AI Predictor<br/><i>Python · LightGBM</i><br/>:9102"]
+    A -- "FLIGHT_DELAY<br/>GATE_UNAVAILABLE<br/>QUEUE_UPDATE" --> C
+    C -- "PREDICT" --> B
+    B -- "PREDICT_RESULT" --> C
+    C -- "DECISION" --> A
 ```
 
 | Nœud | Rôle | Technologies | Milestones |
 |---|---|---|---|
-| **A — Flight Monitor** | Émet les événements du scénario, gère les portes et les bus (sémaphores), applique les décisions | C, pthreads, sockets TCP | M4, M7, M8 |
-| **B — AI Predictor** | Service d'inférence : reçoit l'état d'un vol, renvoie le risque et son niveau | Python, scikit-learn, sockets TCP | M2, M6 (IA) |
-| **C — Decision / Scheduler** | Tâches temps réel T1–T4, ordonnancement RM/DM/EDF, priorités guidées par l'IA | C, pthreads, sémaphores | M3, M5, M6 (ordonnancement) |
+| A, Flight Monitor | Surveille les vols, gère les portes et les bus (sémaphores), applique les décisions | C, pthreads, sockets TCP | M4, M7, M8 |
+| B, AI Predictor | Calcule la probabilité de correspondance manquée, sa distribution de marge et son niveau de risque | Python, LightGBM, NumPy, SciPy | M2, M6 (IA) |
+| C, Decision / Scheduler | Tâches temps réel T1 à T4, ordonnancement RM/DM/EDF, décisions guidées par le risque | C, pthreads | M3, M5, M6 (ordonnancement), M7 |
 
-**Edge / Cloud.** L'apprentissage du modèle se fait hors ligne (Cloud simulé) ; l'inférence, rapide, s'exécute en ligne sur B (Edge).
+**Nœud B.** Douze modèles LightGBM par quantiles (p10, p50, p90) prévoient le retard du vol entrant, le retard du vol sortant et l'attente aux douanes. Ils sont entraînés sur les vols BTS (U.S. DOT, 2022 à 2026) et les attentes CBP de dix hubs américains. Un fichier de configuration par aéroport (`configs/airports/atl.json`) décrit les concourses, le trajet entre portes et les étapes au sol ; le nœud B combine ces durées par convolution pour obtenir la probabilité de rater la correspondance.
+
+**Edge / Cloud.** L'ingestion des données et l'entraînement se font hors ligne (Cloud simulé) ; le nœud B charge les modèles au démarrage et répond en environ 1 ms par prédiction, sur le site (Edge).
 
 ## Modèle temps réel
 
 | Tâche | Rôle | Type | Période | Deadline | Criticité |
 |---|---|---|---:|---:|---|
-| **T1** | Surveillance des vols | Périodique | 100 ms | 100 ms | Haute |
-| **T2** | Surveillance des files passagers | Périodique | 500 ms | 500 ms | Moyenne |
-| **T3** | Prédiction IA (appel du nœud B) | Sporadique | — | 200 ms | Haute |
-| **T4** | Décision et gestion des ressources | Sporadique | — | 100 ms | Haute |
-| **Alerte** | Alerte critique (porte indisponible) | Sporadique | — | 50 ms | Critique |
+| T1 | Surveillance des vols | Périodique | 100 ms | 100 ms | Haute |
+| T2 | Surveillance des files passagers | Périodique | 500 ms | 500 ms | Moyenne |
+| T3 | Prédiction IA (requête `PREDICT` au nœud B) | Sporadique | | 200 ms | Haute |
+| T4 | Décision et gestion des ressources | Sporadique | | 100 ms | Haute |
+| Alerte | Alerte critique (porte indisponible) | Sporadique | | 50 ms | Critique |
 
-Les tâches sont étudiées sous **Rate Monotonic**, **Deadline Monotonic** et **Earliest Deadline First**, d'abord sur un exemple vérifiable à la main (U = 0,65), puis sous charge croissante (U ≈ 0,9 à 0,95).
+Les tâches sont étudiées sous Rate Monotonic, Deadline Monotonic et Earliest Deadline First, d'abord sur un exemple vérifiable à la main (U = 0,65), puis sous charge croissante (U ≈ 0,9 à 0,95).
 
 ## Structure du dépôt
 
 ```
 projet-STR/
-├── node_b_ai/                # Nœud B : générateur de données, entraînement, modèle, serveur TCP
+├── src/node_b/               # Nœud B : serveur TCP, client, moteur de prédiction
+├── artifacts/node_b/         # Nœud B : modèles LightGBM, manifestes, feature store
+├── configs/airports/         # Nœud B : configuration des aéroports (ATL) et schéma
 ├── node_c_sched/             # Nœud C : threads T1–T4, ordonnancement RM/DM/EDF
 ├── node_a/                   # Nœud A : vols, portes, bus, sémaphores               (à venir)
+├── scripts/                  # Ingestion des données réelles, benchmark du nœud B
+├── tests/                    # Tests d'intégration du nœud B
 ├── experiments/              # Mesures brutes (JSON) par nœud
-├── docs/                     # Énoncé (Projet-STR.pdf), plan de travail, comptes rendus
-└── requirements.txt          # Dépendances Python (versions figées)
+├── docs/                     # Énoncé, plan de travail, protocole et schéma des données
+├── Dockerfile                # Image du nœud B
+└── requirements-node-b.txt   # Dépendances du nœud B (versions figées)
 ```
 
 ## Installation
 
 **Prérequis**
 
-- Python **3.11** ou plus récent.
-- Pour les nœuds A et C : **Linux** avec `gcc` et `make`. Sous Windows, utiliser **WSL** (Ubuntu), car les API POSIX (`pthread`, `clock_nanosleep`, `sem_t`) n'y sont pas disponibles nativement.
+- Python 3.11 ou plus récent.
+- Pour les nœuds A et C : Linux avec `gcc` et `make`. Sous Windows, utiliser WSL (Ubuntu), car les API POSIX (`pthread`, `clock_nanosleep`, `sem_t`) n'y sont pas disponibles nativement.
 
 **Environnement Python**
 
@@ -89,41 +96,29 @@ git clone https://github.com/mohamed-hedi-graba/projet-STR.git
 cd projet-STR
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-node-b.txt
 ```
-
-> `model.joblib` a été exporté avec `scikit-learn==1.8.0` : conserver cette version.
 
 ## Utilisation
 
 Toutes les commandes se lancent depuis la racine du dépôt.
 
-**Démarrer le nœud B (IA)**
+**Nœud B (IA)**
 
 ```bash
-python -m node_b_ai.server                              # requête / réponse sur 127.0.0.1:9102
-python -m node_b_ai.server --scheduler 127.0.0.1 9103   # mode distribué : transmet aussi le risque à C
+PYTHONPATH=src python -m node_b.server                      # écoute sur 127.0.0.1:9102
+PYTHONPATH=src python -m unittest discover -s tests        # tests d'intégration
+PYTHONPATH=src python scripts/benchmark_node_b_tcp.py      # charge : 16 clients, 5 000 requêtes
 ```
 
-**Rejouer les scénarios** (dans un second terminal)
+Avec Docker : `docker build -t node-b .`, puis `docker run -p 9102:9102 node-b`.
+
+**Nœud C : tâches temps réel** (nœud B démarré)
 
 ```bash
-python -m node_b_ai.demo --repeat 100                          # A simulé ↔ B
-python -m node_b_ai.demo --origin C --repeat 100               # C simulé ↔ B (appel de T3)
-python -m node_b_ai.demo --receive-risk-on 9103 --repeat 100   # trajet complet A → B → C simulé
-```
-
-**Régénérer les données et le modèle**
-
-```bash
-python -m node_b_ai.generate_data --rows 12000 --seed 701
-python -m node_b_ai.train --repetitions 3000
-```
-
-**Nœud C : tâches temps réel** (Linux ou WSL, nœud B démarré)
-
-```bash
-make -C node_c_sched run    # compile et rejoue le scénario TU701 avec les threads T1–T4 et l'alerte
+make -C node_c_sched run                                      # scénario TU701 (M3)
+node_c_sched/rt_tasks --m6 --priority ia --t4-work 30         # priorité guidée par l'IA (M6)
+node_c_sched/rt_tasks --listen 9103 --a-port 9101             # mode distribué avec le nœud A (M7)
 ```
 
 **Nœud C : simulateur RM / DM / EDF** (Python standard, aucune dépendance)
@@ -136,22 +131,30 @@ Détails et mesures : [`node_c_sched/README.md`](node_c_sched/README.md).
 
 ## Protocole de messages
 
-Chaque message est un objet JSON UTF-8 sur **une seule ligne** terminée par `\n` (8 192 octets au maximum), avec une enveloppe commune :
+Chaque message est un objet JSON UTF-8 sur une seule ligne terminée par `\n`.
 
-| Champ | Description |
-|---|---|
-| `id` | Identifiant unique de l'événement, repris dans la réponse |
-| `type` | `FLIGHT_DELAY`, `GATE_UNAVAILABLE`, `QUEUE_UPDATE`, `RISK_RESULT`, `DECISION`, `ERROR` |
-| `origin` | Nœud émetteur : `A`, `B` ou `C` |
-| `timestamp_ns` | Horloge monotone locale de l'émetteur |
-| `payload` | Données propres au type d'événement |
+**Entre les nœuds A et C** (8 192 octets au plus, une connexion par message) : enveloppe commune `id`, `type`, `origin` (`A` ou `C`), `timestamp_ns` (horloge monotone de l'émetteur) et `payload`. A envoie `FLIGHT_DELAY`, `GATE_UNAVAILABLE` et `QUEUE_UPDATE` ; C répond par `DECISION`.
 
 ```json
-{"id":"TU701-001","type":"FLIGHT_DELAY","origin":"A","timestamp_ns":123450000,"payload":{"flight_id":"TU701","delay_min":20,"connecting_passengers":35,"remaining_min":35,"gate_distance_m":450,"security_wait_min":12}}
+{"id":"A-TU701-0","type":"FLIGHT_DELAY","origin":"A","timestamp_ns":123450000,"payload":{"flight_id":"TU701","delay_min":20}}
 ```
 
-Niveaux de risque : `NORMAL` (< 0,40), `ELEVATED` (0,40 à 0,75), `CRITICAL` (≥ 0,75). Le contrat complet (erreurs, mode distribué, déduplication) est décrit dans [`node_b_ai/README.md`](node_b_ai/README.md#contrat-tcp-pour-les-nœuds-a-et-c).
+**Entre les nœuds C et B** (64 Ko au plus, requête et réponse sur la même connexion) : `PREDICT` → `PREDICT_RESULT`, `HEALTH` → `HEALTH_RESULT`, ou `ERROR`. Le contrat complet est décrit dans [`docs/protocol.md`](docs/protocol.md).
+
+| Niveau de risque (`risk_tier`) | Probabilité de correspondance manquée |
+|---|---|
+| `LOW` | < 0,20 |
+| `MODERATE` | 0,20 à 0,40 |
+| `HIGH` | 0,40 à 0,75 |
+| `CRITICAL` | ≥ 0,75 |
+
+## Documentation
+
+- [Protocole TCP du nœud B](docs/protocol.md)
+- [Schéma des données du nœud B](docs/node-b-data-schema.md)
+- [Nœud C : tâches, ordonnancement et mesures](node_c_sched/README.md)
+- [Énoncé du projet](docs/Projet-STR.pdf) · [Plan de travail](docs/plan-ai-smart-airport.md)
 
 ---
 
-<sub>Projet académique — Institut National des Sciences Appliquées et de Technologie (INSAT), Université de Carthage, 2026.</sub>
+<sub>Projet académique, Institut National des Sciences Appliquées et de Technologie (INSAT), Université de Carthage, 2026.</sub>
