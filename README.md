@@ -49,7 +49,7 @@ flowchart LR
 | B, AI Predictor | Calcule la probabilité de correspondance manquée, sa distribution de marge et son niveau de risque | Python, LightGBM, NumPy, SciPy | M2, M6 (IA) |
 | C, Decision / Scheduler | Tâches temps réel T1 à T4, ordonnancement RM/DM/EDF, décisions guidées par le risque | C, pthreads | M3, M5, M6 (ordonnancement), M7 |
 
-**Nœud B.** Douze modèles LightGBM par quantiles (p10, p50, p90) prévoient le retard du vol entrant, le retard du vol sortant et l'attente aux douanes. Ils sont entraînés sur les vols BTS (U.S. DOT, 2022 à 2026) et les attentes CBP de dix hubs américains. Un fichier de configuration par aéroport (`configs/airports/atl.json`) décrit les concourses, le trajet entre portes et les étapes au sol ; le nœud B combine ces durées par convolution pour obtenir la probabilité de rater la correspondance.
+**Nœud B.** Douze modèles LightGBM par quantiles (p10, p50, p90) prévoient le retard du vol entrant, le retard du vol sortant et l'attente aux douanes. Ils sont entraînés sur les vols BTS (U.S. DOT, 2022 à 2026) et les attentes CBP de dix hubs américains. Un fichier de configuration par aéroport (`configs/airports/atl.json`) décrit les concourses, le trajet entre portes et les étapes au sol ; le nœud B combine ces durées par convolution pour obtenir la probabilité de rater la correspondance. Sources et schéma des données : [`docs/node-b-data-schema.md`](docs/node-b-data-schema.md).
 
 **Edge / Cloud.** L'ingestion des données et l'entraînement se font hors ligne (Cloud simulé) ; le nœud B charge les modèles au démarrage et répond en environ 1 ms par prédiction, sur le site (Edge).
 
@@ -147,13 +147,6 @@ Chaque message est un objet JSON UTF-8 sur une seule ligne terminée par `\n`.
 | `MODERATE` | 0,20 à 0,40 |
 | `HIGH` | 0,40 à 0,75 |
 | `CRITICAL` | ≥ 0,75 |
-
-## Documentation
-
-- [Protocole TCP du nœud B](docs/protocol.md)
-- [Schéma des données du nœud B](docs/node-b-data-schema.md)
-- [Nœud C : tâches, ordonnancement et mesures](node_c_sched/README.md)
-- [Énoncé du projet](docs/Projet-STR.pdf) · [Plan de travail](docs/plan-ai-smart-airport.md)
 
 ---
 

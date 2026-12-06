@@ -75,7 +75,7 @@ Pour les vols du scénario, le nœud C décrit lui-même la correspondance au hu
 {"type":"PREDICT","request_id":"C-1-TU701","airport_code":"ATL","transfer_type":"D2D","arrival_concourse":"T","departure_concourse":"F","scheduled_layover_min":40,"inbound":{"origin":"ORD","op_unique_carrier":"DL","distance":606,"crs_elapsed_time":118,"crs_dep_hour":8,"crs_arr_hour":10,"month":12,"day_of_week":6,"dep_delay":20},"outbound":{"dest":"MIA","op_unique_carrier":"DL","distance":594,"crs_dep_hour":11,"month":12,"day_of_week":6}}
 ```
 
-Le nœud A peut décrire n'importe quel autre vol : si son `FLIGHT_DELAY` contient un objet `predict`, T3 l'envoie tel quel au nœud B. Un vol inconnu sans description est traité par prudence, sans appel au nœud B.
+Le nœud A peut décrire n'importe quel autre vol : si son `FLIGHT_DELAY` contient un objet `predict`, T3 l'envoie tel quel au nœud B. Cette description ne vaut que pour ce message ; sans elle, le nœud C reprend sa propre description du vol avec le nouveau retard. Un vol inconnu sans description est traité par prudence, sans appel au nœud B.
 
 ## Décision de T4
 
@@ -128,6 +128,8 @@ Mesures sans `SCHED_FIFO`, sur une machine peu chargée, avec le nœud B en loca
 | T3 | 2 | 2,224 | 2,362 | 2,419 | 0 |
 | T4 | 3 | 0,007 | 0,013 | 0,078 | 0 |
 | ALERTE | 1 | 0,002 | 0,002 | 0,063 | 0 |
+
+La hausse du risque à 10:08 vient du retard seul. La file du contrôle de sécurité, suivie par T2, n'entre pas dans le calcul du nœud B : celui-ci prévoit l'attente aux douanes à partir de données historiques, et TU701 est une correspondance intérieure sans nouveau contrôle. Doubler la file ne change donc pas le risque.
 
 T3 est la tâche la plus longue parce qu'elle attend la réponse du nœud B, environ 2,4 ms connexion comprise, pour une deadline de 200 ms. Entre l'événement et la décision, il s'écoule 52 à 83 ms. Ce délai vient presque entièrement de l'attente du prochain réveil de T1 (période de 100 ms) ; le calcul lui-même prend environ 2,5 ms. Raccourcir la période de T1 réduirait ce délai, au prix de plus de réveils.
 
