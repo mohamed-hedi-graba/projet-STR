@@ -5,6 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![C](https://img.shields.io/badge/C-POSIX%20threads-A8B9CC?logo=c&logoColor=black)
 ![LightGBM](https://img.shields.io/badge/LightGBM-4.6.0-02569B)
+[![GitHub](https://img.shields.io/badge/GitHub-projet--STR-181717?logo=github)](https://github.com/mohamed-hedi-graba/projet-STR)
 
 Projet du module **Systèmes Temps Réel**, INSAT, Université de Carthage.
 
