@@ -16,6 +16,11 @@ Q_NAMES = ("p10", "p50", "p90")
 SUITES = ("inbound_predep", "inbound_postdep", "outbound", "checkpoint")
 
 
+def _read_model_text(path: Path) -> str:
+    """Read a booster file with LF line endings: LightGBM rejects CRLF files on Linux."""
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
 class SuiteModel:
     def __init__(self, bundle_dir: Path, suite_name: str) -> None:
         manifest_path = bundle_dir / "manifests" / f"{suite_name}.json"
@@ -28,7 +33,7 @@ class SuiteModel:
         }
         self.clip_nonneg: bool = bool(manifest["clip_nonneg"])
         self.boosters: tuple[lgb.Booster, ...] = tuple(
-            lgb.Booster(model_file=str(bundle_dir / manifest["models"][q]["path"]))
+            lgb.Booster(model_str=_read_model_text(bundle_dir / manifest["models"][q]["path"]))
             for q in Q_NAMES
         )
         cal = manifest["calibration"]
