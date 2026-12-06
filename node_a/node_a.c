@@ -336,9 +336,10 @@ static void apply_decision(const char *line, int64_t rx_ns)
 
     /* 1. La porte : réservation protégée par le sémaphore et le mutex des portes. */
     if (strcmp(gate_action, "REASSIGN") == 0 && gate[0]) {
-        char old[8];
-        if (gate_of(flight, old, sizeof old) == RES_OK && strcmp(old, gate) != 0) gate_release(old);
-        int rc = gate_reserve(flight, gate);
+        char old[8] = "";
+        gate_of(flight, old, sizeof old);
+        int rc = gate_reserve(flight, gate);                  /* d'abord la nouvelle porte... */
+        if (rc == RES_OK && old[0] && strcmp(old, gate) != 0) gate_release(old);   /* ...puis l'ancienne */
         if (rc == RES_OK) {
             tl("PORTE", "%s réservée pour %s (sémaphore portes = %d)", gate, flight, gates_free_count());
         } else {
@@ -374,7 +375,7 @@ static void apply_decision(const char *line, int64_t rx_ns)
 #define NWORKERS 2
 typedef struct { char line[LINE_MAX_BYTES + 1]; int64_t rx_ns; } inbox_t;
 static inbox_t inbox[QCAP];
-static int q_head, q_tail;
+static int q_head, q_tail, q_count;            /* q_count : messages présents */
 static sem_t q_empty, q_full;                    /* places libres / messages présents */
 static pthread_mutex_t q_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int rx_count, rx_dropped;
@@ -390,6 +391,7 @@ static int inbox_put(const char *line, int64_t rx_ns)
     snprintf(inbox[q_tail].line, sizeof inbox[q_tail].line, "%s", line);
     inbox[q_tail].rx_ns = rx_ns;
     q_tail = (q_tail + 1) % QCAP;
+    q_count++;
     pthread_mutex_unlock(&q_lock);
     sem_post(&q_full);                                   /* V(full) */
     return 0;
@@ -403,10 +405,11 @@ static void *worker(void *arg)
     for (;;) {
         sem_wait(&q_full);                               /* P(full) : attendre un message */
         pthread_mutex_lock(&q_lock);
-        if (q_head == q_tail) { pthread_mutex_unlock(&q_lock); break; }  /* réveil d'arrêt */
+        if (q_count == 0) { pthread_mutex_unlock(&q_lock); break; }      /* réveil d'arrêt : rien à lire */
         snprintf(line[me], sizeof line[me], "%s", inbox[q_head].line);
         int64_t rx_ns = inbox[q_head].rx_ns;
         q_head = (q_head + 1) % QCAP;
+        q_count--;
         pthread_mutex_unlock(&q_lock);
         sem_post(&q_empty);                              /* V(empty) : une place de plus */
         apply_decision(line[me], rx_ns);
@@ -433,15 +436,17 @@ static void *rx_thread(void *arg)
             continue;
         }
         int64_t rx_ns = now_ns();
-        struct timeval tv = { 0, 200 * 1000 };
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
         line_reader_t lr;
         lr_init(&lr, fd);
         /* C envoie une ligne par connexion : au plus 4 lignes et 300 ms par connexion,
          * pour qu'un client lent ne bloque jamais la réception. */
         int64_t conn_deadline = rx_ns + 300 * MS;
-        for (int nlines = 0; nlines < 4 && now_ns() < conn_deadline
-                             && lr_read_line(&lr, line, sizeof line) >= 0; nlines++) {
+        for (int nlines = 0; nlines < 4; nlines++) {
+            int64_t left_us = (conn_deadline - now_ns()) / 1000;
+            if (left_us <= 0) break;
+            struct timeval left = { left_us / 1000000, left_us % 1000000 };
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &left, sizeof left);   /* jamais au-delà de 300 ms */
+            if (lr_read_line(&lr, line, sizeof line) < 0) break;
             char type[32] = "";
             json_str(line, "type", type, sizeof type);
             if (strcmp(type, "DECISION") != 0) { tl("RX", "message ignoré (type %s)", type); continue; }
